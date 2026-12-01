@@ -861,7 +861,8 @@
             atualizarGrafico();
         }
 
-        // Busca as temperaturas por hora da sala/período escolhidos e desenha o gráfico
+        // Busca as temperaturas da sala/período escolhidos e desenha o gráfico
+        // (um ponto a cada 30 segundos — rota /medidas/grafico)
         function atualizarGrafico() {
             var idSala = salaAtual;
             var dia = diaAtual;
@@ -875,80 +876,67 @@
             }
             document.getElementById('tituloGrafico').innerHTML = titulo;
 
-            // um ponto a cada 2 minutos (rota /medidas/porMinuto)
-            fetch('/medidas/porMinuto/' + idSala + '/' + dia).then(function (resposta) {
+            fetch('/medidas/grafico/' + idSala + '/' + dia)
+                .then(function (resposta) { return resposta.json(); })
+                .then(function (lista) {
 
-                if (resposta.ok) {
-                    resposta.json().then(function (lista) {
+                    // se deu erro na API (não veio lista) ou o usuário já trocou de sala/período, ignora
+                    if (!Array.isArray(lista) || idSala != salaAtual || dia != diaAtual) {
+                        return;
+                    }
 
-                        // se o usuário já trocou de sala ou de período, ignora esta resposta
-                        if (idSala != salaAtual || dia != diaAtual) {
-                            return;
-                        }
+                    var horarios = [];   // eixo X: "14:06:00", "14:06:30"...
+                    var medias = [];     // eixo Y: temperatura média de cada 30 segundos
+                    var cores = [];      // vermelho = saiu da faixa naquele intervalo
+                    var tamanhos = [];   // só mostra a bolinha nos pontos fora da faixa
+                    var pontosFora = 0;
+                    var maxima = null;
+                    var minima = null;
 
-                        var horas = [];          // eixo X: "14:02", "14:04"...
-                        var medias = [];         // eixo Y: temperatura média de cada intervalo de 2 min
-                        var coresPontos = [];    // ponto vermelho = naquele intervalo saiu da faixa
-                        var tamanhosPontos = []; // só mostra a bolinha nos pontos fora da faixa (são muitos pontos)
+                    for (var i = 0; i < lista.length; i++) {
+                        var linha = lista[i];
 
-                        var maxima = null;
-                        var minima = null;
-                        var minutosFora = 0;
+                        // dia_hora vem como "2026-11-27 14:06:30": da posição 11 em diante é o horário
+                        horarios.push(linha.dia_hora.substring(11));
+                        medias.push(Number(linha.media));
 
-                        for (var i = 0; i < lista.length; i++) {
-                            var linha = lista[i];
-
-                            // dia_hora vem como "2026-11-27 14:06": as posições 11 a 15 são a hora e o minuto
-                            horas.push(linha.dia_hora.substring(11, 16));
-                            medias.push(Number(linha.media));
-
-                            if (horaForaDaFaixa(linha)) {
-                                coresPontos.push(corVermelha);
-                                tamanhosPontos.push(3);
-                                minutosFora += 2;
-                            } else {
-                                coresPontos.push(corLaranja);
-                                tamanhosPontos.push(0);
-                            }
-
-                            // maior e menor temperatura do período
-                            if (maxima == null || Number(linha.maxima) > maxima) {
-                                maxima = Number(linha.maxima);
-                            }
-                            if (minima == null || Number(linha.minima) < minima) {
-                                minima = Number(linha.minima);
-                            }
-                        }
-
-                        // resumo embaixo do título
-                        var resumo = '';
-                        if (lista.length == 0) {
-                            resumo = 'Nenhuma medida registrada neste período';
+                        if (horaForaDaFaixa(linha)) {
+                            cores.push(corVermelha);
+                            tamanhos.push(3);
+                            pontosFora++;
                         } else {
-                            resumo = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ';
-                            if (minutosFora == 0) {
-                                resumo += 'Sempre dentro da faixa';
-                            } else {
-                                resumo += formatarMinutos(minutosFora) + ' fora da faixa';
-                            }
+                            cores.push(corLaranja);
+                            tamanhos.push(0);
                         }
-                        document.getElementById('resumoGrafico').innerHTML = resumo;
 
-                        // atualiza o gráfico
-                        graficoSala.data.labels = horas;
-                        graficoSala.data.datasets[0].data = medias;
-                        graficoSala.data.datasets[0].pointBackgroundColor = coresPontos;
-                        graficoSala.data.datasets[0].pointBorderColor = coresPontos;
-                        graficoSala.data.datasets[0].pointRadius = tamanhosPontos;
-                        graficoSala.update();
-                    });
-                } else {
-                    console.log('Erro ao buscar as medidas: ', resposta.status);
-                }
+                        if (maxima == null || Number(linha.maxima) > maxima) maxima = Number(linha.maxima);
+                        if (minima == null || Number(linha.minima) < minima) minima = Number(linha.minima);
+                    }
 
-            }).catch(function (erro) {
-                console.log(erro);
-            });
+                    // resumo embaixo do título (cada ponto vale 30 segundos)
+                    var resumo = 'Nenhuma medida registrada neste período';
+                    if (lista.length > 0) {
+                        resumo = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ';
+                        if (pontosFora == 0) {
+                            resumo += 'Sempre dentro da faixa';
+                        } else {
+                            resumo += formatarMinutos(Math.round(pontosFora * 30 / 60)) + ' fora da faixa';
+                        }
+                    }
+                    document.getElementById('resumoGrafico').innerHTML = resumo;
+
+                    // atualiza o gráfico ('none' = sem animação, para a linha não "pular" a cada 30 s)
+                    var serie = graficoSala.data.datasets[0];
+                    graficoSala.data.labels = horarios;
+                    serie.data = medias;
+                    serie.pointBackgroundColor = cores;
+                    serie.pointBorderColor = cores;
+                    serie.pointRadius = tamanhos;
+                    graficoSala.update('none');
+                })
+                .catch(function (erro) {
+                    console.log('Erro ao buscar as medidas do gráfico: ', erro);
+                });
         }
 
 
