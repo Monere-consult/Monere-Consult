@@ -661,12 +661,15 @@
                     backgroundColor: corLaranja,
                     borderWidth: 2.5,
                     pointRadius: 3,
+                    pointHoverRadius: 5,
                     tension: 0.3
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                // passar o mouse em qualquer lugar da linha mostra o valor mais próximo
+                interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
@@ -678,7 +681,8 @@
                     }
                 },
                 scales: {
-                    x: { grid: { color: corGrade } },
+                    // com um ponto a cada 2 min são até 720 pontos: mostra só ~12 horários no eixo
+                    x: { grid: { color: corGrade }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
                     y: {
                         min: 16,
                         max: 30,
@@ -871,7 +875,8 @@
             }
             document.getElementById('tituloGrafico').innerHTML = titulo;
 
-            fetch('/medidas/porHora/' + idSala + '/' + dia).then(function (resposta) {
+            // um ponto a cada 2 minutos (rota /medidas/porMinuto)
+            fetch('/medidas/porMinuto/' + idSala + '/' + dia).then(function (resposta) {
 
                 if (resposta.ok) {
                     resposta.json().then(function (lista) {
@@ -881,26 +886,29 @@
                             return;
                         }
 
-                        var horas = [];          // eixo X: "14h", "15h"...
-                        var medias = [];         // eixo Y: temperatura média de cada hora
-                        var coresPontos = [];    // ponto vermelho = naquela hora saiu da faixa
+                        var horas = [];          // eixo X: "14:02", "14:04"...
+                        var medias = [];         // eixo Y: temperatura média de cada intervalo de 2 min
+                        var coresPontos = [];    // ponto vermelho = naquele intervalo saiu da faixa
+                        var tamanhosPontos = []; // só mostra a bolinha nos pontos fora da faixa (são muitos pontos)
 
                         var maxima = null;
                         var minima = null;
-                        var horasFora = 0;
+                        var minutosFora = 0;
 
                         for (var i = 0; i < lista.length; i++) {
                             var linha = lista[i];
 
-                            // dia_hora vem como "2026-11-27 14": as posições 11 e 12 são a hora
-                            horas.push(linha.dia_hora.substring(11, 13) + 'h');
+                            // dia_hora vem como "2026-11-27 14:06": as posições 11 a 15 são a hora e o minuto
+                            horas.push(linha.dia_hora.substring(11, 16));
                             medias.push(Number(linha.media));
 
                             if (horaForaDaFaixa(linha)) {
                                 coresPontos.push(corVermelha);
-                                horasFora++;
+                                tamanhosPontos.push(3);
+                                minutosFora += 2;
                             } else {
                                 coresPontos.push(corLaranja);
+                                tamanhosPontos.push(0);
                             }
 
                             // maior e menor temperatura do período
@@ -918,13 +926,10 @@
                             resumo = 'Nenhuma medida registrada neste período';
                         } else {
                             resumo = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ';
-                            if (horasFora == 0) {
+                            if (minutosFora == 0) {
                                 resumo += 'Sempre dentro da faixa';
                             } else {
-                                resumo += horasFora + 'h fora da faixa';
-                            }
-                            if (lista.length < 24) {
-                                resumo += ' · ' + (24 - lista.length) + 'h sem dados';
+                                resumo += formatarMinutos(minutosFora) + ' fora da faixa';
                             }
                         }
                         document.getElementById('resumoGrafico').innerHTML = resumo;
@@ -934,6 +939,7 @@
                         graficoSala.data.datasets[0].data = medias;
                         graficoSala.data.datasets[0].pointBackgroundColor = coresPontos;
                         graficoSala.data.datasets[0].pointBorderColor = coresPontos;
+                        graficoSala.data.datasets[0].pointRadius = tamanhosPontos;
                         graficoSala.update();
                     });
                 } else {

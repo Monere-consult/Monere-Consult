@@ -10,4 +10,10 @@ router.get("/porHora/:idSala/:diasAtras", function (req, res) {
     medidaController.buscarPorHora(req, res);
 });
 
+// Temperaturas de uma sala agrupadas de 2 em 2 minutos (usado pelo gráfico de linha)
+// Exemplo: /medidas/porMinuto/1/0
+router.get("/porMinuto/:idSala/:diasAtras", function (req, res) {
+    medidaController.buscarPorMinuto(req, res);
+});
+
 module.exports = router;
