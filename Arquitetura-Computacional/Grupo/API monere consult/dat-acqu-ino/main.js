@@ -13,13 +13,13 @@ const HABILITAR_OPERACAO_INSERIR = true;
 // função para comunicação serial
 const serial = async (
     valoresSensorAnalogico,
-    valoresSensorSimulado,
+    // valoresSensorSimulado, simulado
 ) => {
 
     // conexão com o banco de dados MySQL
     let poolBancoDados = mysql.createPool(
         {
-            host: '10.18.33.41',
+            host: '10.18.32.59',
             user: 'user_insert',
             password: 'Sptech#2026',
             database: 'monere_consult',
@@ -52,20 +52,20 @@ const serial = async (
         console.log(data);
         const valores = data.split(';');
         const sensorAnalogico = parseFloat(valores[0]);
-        const grafico2 = parseFloat(valores[0]);
+        // const grafico2 = parseFloat(valores[0]);  simulado
 
         // armazena os valores dos sensores nos arrays correspondentes
         valoresSensorAnalogico.push(sensorAnalogico);
-        valoresSensorSimulado.push(grafico2);
+        // valoresSensorSimulado.push(grafico2);  simulado
 
 
-        const grafico2Aumento = 7;
+        // const grafico2Aumento = 7; simulado
 
 
         // insere os dados no banco de dados (se habilitado)
         if (HABILITAR_OPERACAO_INSERIR) {
 
-            const grafico2 = sensorAnalogico + grafico2Aumento
+            // const grafico2 = sensorAnalogico + grafico2Aumento  simulado
 
 
             // este insert irá inserir os dados na tabela "medida"
@@ -74,10 +74,12 @@ const serial = async (
                 [sensorAnalogico, 1]
             );
 
-                 await poolBancoDados.execute(
-                'INSERT INTO medidaSensor (temperatura, fk_sensor) VALUES (?, ?)',
-                [grafico2, 2]
-            );
+            //      await poolBancoDados.execute(
+            //     'INSERT INTO medidaSensor (temperatura, fk_sensor) VALUES (?, ?)',
+            //     [grafico2, 2]
+            // );  simulado
+
+
             // console.log("valores inseridos no banco: ", sensorAnalogico + ", " + sensorDigital);
 
         }
@@ -93,7 +95,7 @@ const serial = async (
 // função para criar e configurar o servidor web
 const servidor = (
     valoresSensorAnalogico,
-    valoresSensorSimulado
+    // valoresSensorSimulado  simulado
 ) => {
     const app = express();
 
@@ -113,26 +115,26 @@ const servidor = (
     app.get('/sensores/analogico', (_, response) => {
         return response.json(valoresSensorAnalogico);
     });
-    app.get('/sensores/simulado', (_, response) => {
-        return response.json(valoresSensorSimulado);
-    });
-}
+    // app.get('/sensores/simulado', (_, response) => {
+    //     return response.json(valoresSensorSimulado);
+    // });   simulado
+ }
 
 // função principal assíncrona para iniciar a comunicação serial e o servidor web
 (async () => {
     // arrays para armazenar os valores dos sensores
     const valoresSensorAnalogico = [];
-    const valoresSensorSimulado = [];
+    // const valoresSensorSimulado = [];   simulado
 
     // inicia a comunicação serial
     await serial(
         valoresSensorAnalogico,
-        valoresSensorSimulado
+        // valoresSensorSimulado  simulado
     );
 
     // inicia o servidor web
     servidor(
         valoresSensorAnalogico,
-        valoresSensorSimulado
+        // valoresSensorSimulado  simulado
     );
 })();
