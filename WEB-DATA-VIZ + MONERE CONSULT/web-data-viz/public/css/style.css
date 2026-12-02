@@ -964,6 +964,7 @@ font-size: clamp(16px, 1vw, 20px);
     font-size: 0.85rem;
     font-weight: 500;
     margin-bottom: 16px;
+    margin-top: 20px;
 }
 
 .equipe-cabecalho h2 {
@@ -971,6 +972,7 @@ font-size: clamp(16px, 1vw, 20px);
     font-weight: bold;
     margin-bottom: 12px;
     color: white;
+    
 }
 
 .equipe-destaque {
