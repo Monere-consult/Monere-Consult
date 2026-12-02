@@ -1,17 +1,16 @@
 var salaModel = require("../models/salaModel");
 
 function buscarFilial(req, res) {
-    // Recupera o id do usuário que veio na URL (/salas/filial/:idUsuario)
-    var idUsuario = req.params.idUsuario;
+    var idUsuario = Number(req.params.idUsuario);
 
-    if (idUsuario == undefined) {
-        res.status(400).send("O id do usuário está undefined!");
+    if (isNaN(idUsuario)) {
+        res.status(400).send("O id do usuário precisa ser um número!");
     } else {
 
         salaModel.buscarFilial(idUsuario)
             .then(
                 function (resultado) {
-                    // devolve uma lista: vazia se o usuário não tiver empresa/filial
+                    // lista vazia = usuário sem empresa/filial
                     res.status(200).json(resultado);
                 }
             ).catch(
@@ -25,11 +24,10 @@ function buscarFilial(req, res) {
 }
 
 function listar(req, res) {
-    // Recupera o id do biotério (filial) que veio na URL (/salas/listar/:idBioterio)
-    var idBioterio = req.params.idBioterio;
+    var idBioterio = Number(req.params.idBioterio);
 
-    if (idBioterio == undefined) {
-        res.status(400).send("O id do biotério está undefined!");
+    if (isNaN(idBioterio)) {
+        res.status(400).send("O id do biotério precisa ser um número!");
     } else {
 
         salaModel.listar(idBioterio)
