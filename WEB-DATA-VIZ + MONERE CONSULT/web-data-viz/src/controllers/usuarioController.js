@@ -71,7 +71,7 @@ function cadastrar(req, res) {
                     );
                     // email já existe (coluna email é UNIQUE)
                     if (erro.code == "ER_DUP_ENTRY") {
-                        res.status(409).json(erro.sqlMessage);
+                        res.status(409).send("Este e-mail já está cadastrado.");
                     } else {
                         res.status(500).json(erro.sqlMessage);
                     }

@@ -246,50 +246,50 @@
     if (nomeInvalido || emailInvalido || senhaInvalida || cfmSenhaInvalido) {
       div_msg.innerHTML = "Preencha  os dados corretamente."
     } else {
-      // tudo certo: mostra mensagem de sucesso
+      // tudo certo: envia para a API
+      // (a mensagem de sucesso só aparece depois que o banco confirmar)
       div_forte.innerHTML = " ";
-      div_msg.style.color = "green";
-      div_msg.innerHTML = "Cadastro realizado com sucesso! Redirecionando...";
-      
-      // // vai para a tela de login
-      //     window.location.href = "login.html";
+      div_msg.style.color = "";
+      div_msg.innerHTML = "Cadastrando...";
 
-      // Enviando o valor da nova input
+      // routes/usuarios.js -> usuarioController.cadastrar -> usuarioModel.cadastrar
       fetch("/usuarios/cadastrar", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          // crie um atributo que recebe o valor recuperado aqui
-          // Agora vá para o arquivo routes/usuario.js
+          // a empresa (fk_empresa) é vinculada manualmente pela equipe no banco
           nomeServer: nomeVar,
           emailServer: emailVar,
-          senhaServer: senhaVar,
-          // idEmpresaVincularServer: idEmpresaVincular
+          senhaServer: senhaVar
         }),
       })
-      .then(function (resposta) {
+        .then(function (resposta) {
           console.log("resposta: ", resposta);
-          
+
           if (resposta.ok) {
-            
-            div_msg.innerHTML = `Cadastro realizado com sucesso! Redirecionando para tela de Login...`;
-            
-            setTimeout(() => {
+            div_msg.style.color = "green";
+            div_msg.innerHTML = "Cadastro realizado com sucesso! Redirecionando para tela de Login...";
+
+            setTimeout(function () {
               window.location = "login.html";
-            }, "2000");
-            
-            
+            }, 2000);
+
           } else {
-            throw "Houve um erro ao tentar realizar o cadastro!";
+            // mostra a mensagem que veio da API (ex.: "Este e-mail já está cadastrado.")
+            resposta.text().then(function (texto) {
+              div_msg.style.color = "";
+              div_msg.innerHTML = texto || "Erro ao realizar o cadastro.";
+            });
           }
         })
-        .catch(function (resposta) {
-          console.log(`#ERRO: ${resposta}`);
-          div_msg.innerHTML = "Erro ao realizar o cadastro.";
+        .catch(function (erro) {
+          console.log(`#ERRO: ${erro}`);
+          div_msg.style.color = "";
+          div_msg.innerHTML = "Não foi possível conectar ao servidor.";
         });
-        
+
         return false;
         
         
