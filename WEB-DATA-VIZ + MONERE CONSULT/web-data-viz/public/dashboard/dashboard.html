@@ -16,7 +16,6 @@
 <body onload="validarSessao()">
 
     <!-- ========== MENU LATERAL ========== -->
-
     <aside class="sidebar">
 
         <a href="../index.html#inicio" class="logo">
@@ -29,7 +28,7 @@
         <span class="menu-rotulo">Monitoramento</span>
 
         <nav class="menu">
-            <button class="aba ativa" id="botaoGeral" onclick="mostrarAba('vistaGeral', 'botaoGeral')">
+            <button class="aba ativa" onclick="mostrarTela('vistaGeral')">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="9" rx="1.5" />
                     <rect x="14" y="3" width="7" height="5" rx="1.5" />
@@ -40,7 +39,6 @@
             </button>
         </nav>
 
-        <!-- Rodapé do menu: usuário logado, empresa/filial e sair -->
         <div class="sidebar-rodape">
             <div class="usuario">
                 <!-- b_usuario é preenchido pelo validarSessao() do sessao.js -->
@@ -53,13 +51,9 @@
     </aside>
 
 
-    <!-- ========== ÁREA PRINCIPAL ========== -->
-
     <main class="principal">
 
-
         <!-- ========== TELA 1: VISÃO GERAL ========== -->
-
         <section class="vista ativa" id="vistaGeral">
 
             <div class="topo">
@@ -68,13 +62,11 @@
                     <p>Situação atual de todas as salas monitoradas</p>
                 </div>
 
-                <!-- Empresa e filial são fixas: vêm do usuário que fez login (rota /salas/filial) -->
                 <div class="filtros">
                     <div class="filtro">
                         <label>Empresa</label>
                         <div class="campo" id="campoEmpresa">--</div>
                     </div>
-
                     <div class="filtro">
                         <label>Filial</label>
                         <div class="campo" id="campoFilial">--</div>
@@ -86,15 +78,15 @@
                 <span class="pulso"></span> Carregando dados...
             </div>
 
-            <!-- 1º: KPIs gerais (calculados pelo JavaScript do final da página) -->
+            <!-- KPIs gerais (montados pela função desenharKpisGerais) -->
             <div class="cards" id="cardsGerais"></div>
 
-            <!-- 2º: Quadro de salas — clique em uma sala para abrir o gráfico dela -->
+            <!-- Quadro de salas (montado pela função desenharSalas) -->
             <div class="painel">
                 <div class="painel-cabecalho">
                     <div>
                         <h3>Salas da filial</h3>
-                        <p class="painel-subtitulo">Ordenadas por prioridade · clique em uma sala para ver o gráfico e os detalhes</p>
+                        <p class="painel-subtitulo">Ordenadas por prioridade · clique em uma sala para ver o gráfico</p>
                     </div>
 
                     <div class="legenda">
@@ -105,7 +97,6 @@
                     </div>
                 </div>
 
-                <!-- Montado pela função montarQuadroSalas(), no JavaScript do final da página -->
                 <div class="quadro-salas" id="quadroSalas">
                     <p class="mensagem-vazia">Carregando salas...</p>
                 </div>
@@ -114,11 +105,10 @@
         </section>
 
 
-        <!-- ========== TELA 2: SALA (abre ao clicar no card de uma sala) ========== -->
-
+        <!-- ========== TELA 2: SALA (abre ao clicar em uma sala) ========== -->
         <section class="vista" id="vistaSala">
 
-            <button class="voltar" onclick="mostrarAba('vistaGeral', 'botaoGeral')">← Todas as salas</button>
+            <button class="voltar" onclick="mostrarTela('vistaGeral')">← Todas as salas</button>
 
             <div class="topo">
                 <div>
@@ -129,13 +119,10 @@
                 <div class="filtros">
                     <div class="filtro">
                         <label>Sala</label>
-                        <!-- Opções criadas pelo JavaScript do final da página -->
-                        <select id="selectSala" onchange="mostrarSala(Number(this.value))" autocomplete="off"></select>
+                        <select id="selectSala" onchange="abrirSala(Number(this.value))" autocomplete="off"></select>
                     </div>
-
                     <div class="filtro">
                         <label>Período</label>
-                        <!-- Últimas 24 h, ontem, há 2 dias ... há 7 dias (criadas pelo JavaScript do final da página) -->
                         <select id="selectDia" onchange="trocarDia(Number(this.value))" autocomplete="off"></select>
                     </div>
                 </div>
@@ -145,17 +132,16 @@
                 <span class="pulso"></span> Dados ao vivo
             </div>
 
-            <!-- 1º: KPIs da sala, situação AGORA (preenchidos pelo JavaScript do final da página) -->
+            <!-- KPIs da sala (montados pela função desenharKpisSala) -->
             <div class="cards" id="cardsSala"></div>
 
-            <!-- 2º: Gráfico de linha do período escolhido -->
+            <!-- Gráfico de linha -->
             <div class="painel">
                 <div class="painel-cabecalho">
                     <div>
                         <h3 id="tituloGrafico">Temperatura · últimas 24 horas</h3>
                         <p class="painel-subtitulo" id="resumoGrafico"></p>
                     </div>
-
                     <div class="legenda">
                         <span><i class="bolinha laranja"></i> Temperatura</span>
                         <span><i class="faixa-legenda"></i> Faixa ideal (20–26 °C)</span>
@@ -171,118 +157,143 @@
 
     </main>
 
-    <!-- ===== JAVASCRIPT DA DASHBOARD =====
-         Busca os dados na API (rotas /salas e /medidas) e preenche a tela.
-         Fica no final do body para o HTML já estar carregado quando o código rodar. -->
+
     <script>
         // =====================================================================
         // DASHBOARD MONERE CONSULT
-        // Os dados vêm da API (rotas /salas e /medidas), que busca no banco MySQL.
+        // Caminho dos dados: esta página -> rotas (/salas e /medidas) -> controller -> model -> banco
         // =====================================================================
 
+        // ---------- CONFIGURAÇÕES ----------
+        var LIMITE_MINIMO = 20;           // abaixo disso: fora da faixa
+        var LIMITE_MAXIMO = 26;           // acima disso: fora da faixa
+        var MARGEM_RISCO = 0.5;           // até 0,5 °C dos limites: perto do limite
+        var MINUTOS_SEM_SINAL = 5;        // sem medida há mais de 5 min: sensor sem comunicação
+        var SEGUNDOS_ATUALIZACAO = 10;    // a dashboard busca os dados de novo a cada 10 segundos
 
-        // =====================================================================
-        // CONFIGURAÇÕES
-        // =====================================================================
-
-        var LIMITE_MINIMO = 20;          // abaixo disso a sala está fora da faixa
-        var LIMITE_MAXIMO = 26;          // acima disso a sala está fora da faixa
-        var MARGEM_RISCO = 0.5;          // até 0,5 °C dos limites = "perto do limite"
-        var MINUTOS_SEM_SINAL = 5;       // sem medida há mais de 5 minutos = sensor sem comunicação
-        var SEGUNDOS_ATUALIZACAO = 30;   // de quanto em quanto tempo a dashboard busca os dados de novo
-
-        // Cores iguais às do dashboard.css
-        var corVerde = '#16c75a';
-        var corVermelha = '#ff4545';
-        var corLaranja = '#ff9f1c';
-        var corTexto = '#aaaabb';
-        var corGrade = 'rgba(255, 255, 255, 0.06)';
-
-        // Dados que a dashboard usa (preenchidos pela API)
-        var idBioterio = 0;       // filial do usuário logado
-        var nomeEmpresa = '';
-        var nomeFilial = '';
-        var salas = [];           // lista de salas da filial
-
-        // Sala e período que estão abertos na tela da sala
-        var salaAtual = 0;
-        var diaAtual = 0;         // 0 = últimas 24 h, 1 = ontem ... 7 = há 7 dias
+        // ---------- DADOS USADOS PELA PÁGINA ----------
+        var idBioterio = 0;     // filial do usuário (vem da rota /salas/filial)
+        var salas = [];         // salas da filial (vem da rota /salas/listar)
+        var salaAtual = 0;      // sala aberta na tela 2
+        var diaAtual = 0;       // período do gráfico: 0 = últimas 24 h, 1 = ontem ... 7
 
 
         // =====================================================================
-        // TROCA DE TELA (Visão geral <-> Sala)
+        // 1) INÍCIO: busca a filial do usuário e depois atualiza tudo a cada 10 segundos
         // =====================================================================
 
-        function mostrarAba(telaSelecionada, botaoSelecionado) {
+        function iniciar() {
+            fetch('/salas/filial/' + sessionStorage.ID_USUARIO)
+                .then(function (resposta) {
+                    return resposta.json();
+                })
+                .then(function (lista) {
 
-            // esconde todas as telas
-            var telas = document.querySelectorAll('.vista');
-            for (var i = 0; i < telas.length; i++) {
-                telas[i].classList.remove('ativa');
+                    if (lista.length == 0) {
+                        mostrarAviso('Seu usuário não está ligado a nenhuma empresa ou filial.');
+                        return;
+                    }
+
+                    var filial = lista[0];
+                    idBioterio = filial.idBioterio;
+
+                    campoEmpresa.innerHTML = filial.empresa;
+                    campoFilial.innerHTML = filial.filial;
+                    empresaFilialMenu.innerHTML = filial.empresa + ' · ' + filial.filial;
+                    subtituloSala.innerHTML = filial.empresa + ' · Filial ' + filial.filial;
+
+                    preencherSelectDias();
+                    atualizar();
+                    setInterval(atualizar, SEGUNDOS_ATUALIZACAO * 1000);
+                })
+                .catch(function (erro) {
+                    console.log(erro);
+                    mostrarAviso('Não foi possível conectar com o servidor.');
+                });
+        }
+
+        // Chamada a cada 10 segundos: busca as salas e redesenha a tela que estiver aberta
+        function atualizar() {
+            fetch('/salas/listar/' + idBioterio)
+                .then(function (resposta) {
+                    return resposta.json();
+                })
+                .then(function (lista) {
+
+                    // transforma cada linha do banco em uma sala com status
+                    salas = [];
+                    for (var i = 0; i < lista.length; i++) {
+                        salas.push(criarSala(lista[i]));
+                    }
+
+                    // o select de salas só é montado na primeira vez
+                    if (selectSala.options.length == 0) {
+                        preencherSelectSalas();
+                    }
+
+                    desenharKpisGerais();
+                    desenharSalas();
+                    atualizacaoGeral.innerHTML = '<span class="pulso"></span> Dados ao vivo · atualizado às ' + horaAgora();
+
+                    // se a tela da sala estiver aberta, atualiza ela também (KPIs + gráfico)
+                    if (vistaSala.classList.contains('ativa')) {
+                        desenharTelaSala();
+                    }
+                })
+                .catch(function (erro) {
+                    console.log('Erro ao buscar as salas: ', erro);
+                });
+        }
+
+        function mostrarAviso(texto) {
+            quadroSalas.innerHTML = '<p class="mensagem-vazia">' + texto + '</p>';
+            atualizacaoGeral.innerHTML = texto;
+        }
+
+
+        // =====================================================================
+        // 2) STATUS DE CADA SALA
+        // =====================================================================
+
+        // status pode ser: 'offline', 'acima', 'abaixo', 'risco' ou 'normal'
+        function criarSala(linha) {
+            var sala = {
+                id: linha.id,
+                nome: linha.nome,
+                temperatura: null,
+                status: 'normal',
+                minutos: null,   // há quantos minutos está sem sinal / fora da faixa
+                desde: null      // horário em que isso começou
+            };
+
+            // o MySQL devolve DECIMAL como texto ("22.80"), por isso o Number()
+            if (linha.temperatura != null) {
+                sala.temperatura = Number(linha.temperatura);
             }
 
-            // tira o destaque de todos os botões do menu
-            var botoes = document.querySelectorAll('.menu .aba');
-            for (var i = 0; i < botoes.length; i++) {
-                botoes[i].classList.remove('ativa');
+            if (linha.minutos_sem_leitura == null || linha.minutos_sem_leitura > MINUTOS_SEM_SINAL) {
+                sala.status = 'offline';
+                sala.minutos = linha.minutos_sem_leitura;
+                sala.desde = linha.hora_ultima_leitura;
+            } else if (sala.temperatura > LIMITE_MAXIMO) {
+                sala.status = 'acima';
+                sala.minutos = linha.minutos_fora_faixa;
+                sala.desde = linha.hora_ultima_na_faixa;
+            } else if (sala.temperatura < LIMITE_MINIMO) {
+                sala.status = 'abaixo';
+                sala.minutos = linha.minutos_fora_faixa;
+                sala.desde = linha.hora_ultima_na_faixa;
+            } else if (sala.temperatura >= LIMITE_MAXIMO - MARGEM_RISCO || sala.temperatura <= LIMITE_MINIMO + MARGEM_RISCO) {
+                sala.status = 'risco';
             }
 
-            // mostra a tela escolhida e destaca o botão
-            document.getElementById(telaSelecionada).classList.add('ativa');
-            document.getElementById(botaoSelecionado).classList.add('ativa');
-
-            // ajusta o tamanho do gráfico quando a tela aparece
-            graficoSala.resize();
-
-            // volta para o topo da página
-            window.scrollTo(0, 0);
+            return sala;
         }
 
-
-        // =====================================================================
-        // FUNÇÕES DE APOIO (formatação de textos)
-        // =====================================================================
-
-        // 22.8 -> "22,8 °C"   |   null -> "-- °C"
-        function formatarTemp(valor) {
-            if (valor == null) {
-                return '-- °C';
-            }
-            return valor.toFixed(1).replace('.', ',') + ' °C';
+        function estaForaDaFaixa(sala) {
+            return sala.status == 'acima' || sala.status == 'abaixo';
         }
 
-        // 2.4 -> "2,4"
-        function formatarNumero(valor) {
-            return valor.toFixed(1).replace('.', ',');
-        }
-
-        // 96 -> "1h 36min"
-        function formatarMinutos(minutos) {
-            if (minutos < 60) {
-                return minutos + ' min';
-            }
-            return Math.floor(minutos / 60) + 'h ' + (minutos % 60) + 'min';
-        }
-
-        // Data de "diasAtras" dias antes de hoje -> "25/11"
-        function dataDoDia(diasAtras) {
-            var data = new Date();
-            data.setDate(data.getDate() - diasAtras);
-
-            var dia = String(data.getDate()).padStart(2, '0');
-            var mes = String(data.getMonth() + 1).padStart(2, '0');
-            return dia + '/' + mes;
-        }
-
-        // Nome do dia da semana de "diasAtras" dias antes de hoje -> "quarta"
-        function diaDaSemana(diasAtras) {
-            var nomes = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-            var data = new Date();
-            data.setDate(data.getDate() - diasAtras);
-            return nomes[data.getDay()];
-        }
-
-        // Procura uma sala na lista pelo id
         function buscarSalaPorId(id) {
             for (var i = 0; i < salas.length; i++) {
                 if (salas[i].id == id) {
@@ -292,300 +303,53 @@
             return null;
         }
 
-        // Monta o HTML de um card de KPI
-        function criarCard(classe, titulo, valor, classeValor, detalhe) {
-            return '<div class="card ' + classe + '">' +
-                       '<div class="titulo">' + titulo + '</div>' +
-                       '<div class="valor ' + classeValor + '">' + valor + '</div>' +
-                       '<div class="detalhe">' + detalhe + '</div>' +
-                   '</div>';
-        }
-
 
         // =====================================================================
-        // REGRAS DE STATUS DA SALA
+        // 3) TELA 1: KPIs GERAIS E QUADRO DE SALAS
         // =====================================================================
 
-        // Ex.: 25,5 °C a 26,0 °C ou 20,0 °C a 20,5 °C
-        function estaPertoDoLimite(sala) {
-            if (sala.status != 'normal') {
-                return false;
-            }
-            if (sala.temperatura >= LIMITE_MAXIMO - MARGEM_RISCO || sala.temperatura <= LIMITE_MINIMO + MARGEM_RISCO) {
-                return true;
-            }
-            return false;
-        }
-
-        function estaForaDaFaixa(sala) {
-            if (sala.status == 'acima' || sala.status == 'abaixo') {
-                return true;
-            }
-            return false;
-        }
-
-        // Texto curto que aparece no card de cada sala
-        function textoDaSala(sala) {
-            if (estaForaDaFaixa(sala)) {
-                if (sala.minutos == null) {
-                    return 'Fora da faixa';
-                }
-                return 'Fora da faixa · ' + formatarMinutos(sala.minutos);
-            }
-            if (sala.status == 'offline') {
-                if (sala.minutos == null) {
-                    return 'Sem dados';
-                }
-                return 'Sem sinal · ' + formatarMinutos(sala.minutos);
-            }
-            if (estaPertoDoLimite(sala)) {
-                return 'Perto do limite';
-            }
-            return 'Na faixa';
-        }
-
-        // Transforma uma linha que veio da API (rota /salas/listar) no objeto "sala" usado pela dashboard
-        function criarSala(linha) {
-            var sala = {
-                id: linha.id,
-                nome: linha.nome,
-                temperatura: null,
-                status: '',
-                minutos: null,    // há quanto tempo está fora da faixa / sem sinal
-                desde: ''         // horário em que isso começou
-            };
-
-            // o MySQL devolve DECIMAL como texto ("22.80"), por isso o Number()
-            if (linha.temperatura != null) {
-                sala.temperatura = Number(linha.temperatura);
-            }
-
-            // 1) Sensor sem comunicação: nunca mandou medida ou a última é mais antiga que 5 minutos
-            if (linha.minutos_sem_leitura == null || linha.minutos_sem_leitura > MINUTOS_SEM_SINAL) {
-                sala.status = 'offline';
-                sala.minutos = linha.minutos_sem_leitura;
-                sala.desde = linha.hora_ultima_leitura;
-
-            // 2) Fora da faixa: acima de 26 °C ou abaixo de 20 °C
-            } else if (sala.temperatura > LIMITE_MAXIMO) {
-                sala.status = 'acima';
-                sala.minutos = linha.minutos_desde_faixa;
-                sala.desde = linha.hora_ultima_na_faixa;
-
-            } else if (sala.temperatura < LIMITE_MINIMO) {
-                sala.status = 'abaixo';
-                sala.minutos = linha.minutos_desde_faixa;
-                sala.desde = linha.hora_ultima_na_faixa;
-
-            // 3) Na faixa
-            } else {
-                sala.status = 'normal';
-            }
-
-            return sala;
-        }
-
-
-        // =====================================================================
-        // BUSCA NA API
-        // =====================================================================
-
-        // 1º passo: descobre a empresa e a filial do usuário logado
-        function buscarFilial() {
-            var idUsuario = sessionStorage.ID_USUARIO;
-
-            fetch('/salas/filial/' + idUsuario).then(function (resposta) {
-
-                if (resposta.ok) {
-                    resposta.json().then(function (lista) {
-
-                        if (lista.length == 0) {
-                            mostrarMensagem('Seu usuário não está ligado a nenhuma empresa ou filial.');
-                            return;
-                        }
-
-                        idBioterio = lista[0].idBioterio;
-                        nomeEmpresa = lista[0].empresa;
-                        nomeFilial = lista[0].filial;
-
-                        document.getElementById('campoEmpresa').innerHTML = nomeEmpresa;
-                        document.getElementById('campoFilial').innerHTML = nomeFilial;
-                        document.getElementById('empresaFilialMenu').innerHTML = nomeEmpresa + ' · ' + nomeFilial;
-                        document.getElementById('subtituloSala').innerHTML = nomeEmpresa + ' · Filial ' + nomeFilial;
-
-                        // 2º passo: com a filial em mãos, busca as salas
-                        buscarSalas(true);
-
-                        // e depois continua buscando de tempos em tempos
-                        setInterval(function () {
-                            buscarSalas(false);
-                        }, SEGUNDOS_ATUALIZACAO * 1000);
-                    });
-                } else {
-                    console.log('Erro ao buscar a filial: ', resposta.status);
-                    mostrarMensagem('Não foi possível carregar a filial. Tente novamente.');
-                }
-
-            }).catch(function (erro) {
-                console.log(erro);
-                mostrarMensagem('Não foi possível conectar com o servidor.');
-            });
-        }
-
-        // 2º passo: busca as salas da filial com a última temperatura de cada uma
-        // primeiraVez = true só no carregamento da página (para montar os selects)
-        function buscarSalas(primeiraVez) {
-
-            fetch('/salas/listar/' + idBioterio).then(function (resposta) {
-
-                if (resposta.ok) {
-                    resposta.json().then(function (lista) {
-
-                        // transforma cada linha da API em uma sala
-                        salas = [];
-                        for (var i = 0; i < lista.length; i++) {
-                            salas.push(criarSala(lista[i]));
-                        }
-
-                        montarKpisGerais();
-                        montarQuadroSalas();
-
-                        if (primeiraVez) {
-                            preencherSelects();
-                        }
-
-                        // se a tela da sala estiver aberta, atualiza ela também
-                        if (document.getElementById('vistaSala').classList.contains('ativa')) {
-                            mostrarSala(salaAtual);
-                        }
-
-                        var agora = new Date().toLocaleTimeString('pt-BR');
-                        document.getElementById('atualizacaoGeral').innerHTML =
-                            '<span class="pulso"></span> Dados ao vivo · atualizado às ' + agora;
-                    });
-                } else {
-                    console.log('Erro ao buscar as salas: ', resposta.status);
-                }
-
-            }).catch(function (erro) {
-                console.log(erro);
-            });
-        }
-
-        // Mostra um aviso no lugar do quadro de salas
-        function mostrarMensagem(texto) {
-            document.getElementById('quadroSalas').innerHTML = '<p class="mensagem-vazia">' + texto + '</p>';
-            document.getElementById('atualizacaoGeral').innerHTML = texto;
-        }
-
-
-        // =====================================================================
-        // TELA INICIAL: KPIs GERAIS DA FILIAL
-        // Mesma ordem de cores do quadro: vermelho → amarelo → cinza
-        // =====================================================================
-
-        // "2 acima · 1 abaixo da faixa" — só mostra a parte que não for zero
-        function textoAcimaAbaixo(acima, abaixo) {
-            if (acima > 0 && abaixo > 0) {
-                return acima + ' acima · ' + abaixo + ' abaixo da faixa';
-            }
-            if (acima > 0) {
-                return 'Acima do limite máximo (26 °C)';
-            }
-            return 'Abaixo do limite mínimo (20 °C)';
-        }
-
-        function montarKpisGerais() {
+        function desenharKpisGerais() {
             var total = salas.length;
-
-            // conta as salas de cada situação
-            var acima = 0;
-            var abaixo = 0;
-            var perto = 0;
+            var fora = 0;
+            var risco = 0;
             var offline = 0;
-            var maiorTempoSemSinal = null;   // há quanto tempo está o sensor mais antigo sem sinal
 
             for (var i = 0; i < salas.length; i++) {
-                var sala = salas[i];
-
-                if (sala.status == 'acima') {
-                    acima++;
-                } else if (sala.status == 'abaixo') {
-                    abaixo++;
-                } else if (sala.status == 'offline') {
-                    offline++;
-                    if (sala.minutos != null && (maiorTempoSemSinal == null || sala.minutos > maiorTempoSemSinal)) {
-                        maiorTempoSemSinal = sala.minutos;
-                    }
-                } else if (estaPertoDoLimite(sala)) {
-                    perto++;
-                }
+                if (estaForaDaFaixa(salas[i])) fora++;
+                if (salas[i].status == 'risco') risco++;
+                if (salas[i].status == 'offline') offline++;
             }
 
-            var fora = acima + abaixo;
             var cards = '';
 
-            // 1) Salas fora da faixa agora (vermelho)
             if (fora > 0) {
-                cards += criarCard('card-alerta', 'Salas fora da faixa agora',
-                    fora + ' <small>de ' + total + '</small>', 'status-atencao', textoAcimaAbaixo(acima, abaixo));
+                cards += criarCard('card-alerta', 'Salas fora da faixa agora', fora + ' <small>de ' + total + '</small>', 'status-atencao', 'Fora de 20 °C a 26 °C');
             } else {
-                cards += criarCard('card-normal', 'Salas fora da faixa agora',
-                    '0 <small>de ' + total + '</small>', 'status-normal', 'Todas dentro de 20 °C a 26 °C');
+                cards += criarCard('card-normal', 'Salas fora da faixa agora', '0 <small>de ' + total + '</small>', 'status-normal', 'Todas dentro de 20 °C a 26 °C');
             }
 
-            // 2) Salas perto do limite (amarelo)
-            if (perto > 0) {
-                cards += criarCard('card-limite', 'Salas perto do limite',
-                    perto + ' <small>de ' + total + '</small>', 'status-limite', 'Até 0,5 °C de sair da faixa');
+            if (risco > 0) {
+                cards += criarCard('card-limite', 'Salas perto do limite', risco + ' <small>de ' + total + '</small>', 'status-limite', 'Até 0,5 °C de sair da faixa');
             } else {
-                cards += criarCard('card-normal', 'Salas perto do limite',
-                    '0 <small>de ' + total + '</small>', 'status-normal', 'Todas com folga dentro da faixa');
+                cards += criarCard('card-normal', 'Salas perto do limite', '0 <small>de ' + total + '</small>', 'status-normal', 'Todas com folga dentro da faixa');
             }
 
-            // 3) Sensores sem comunicação (cinza)
             if (offline > 0) {
-                var detalheOffline = 'Sensor nunca enviou dados';
-                if (maiorTempoSemSinal != null) {
-                    detalheOffline = 'Sem comunicação há ' + formatarMinutos(maiorTempoSemSinal);
-                }
-                cards += criarCard('card-offline', 'Sensores sem comunicação',
-                    offline + ' <small>de ' + total + '</small>', 'status-offline', detalheOffline);
+                cards += criarCard('card-offline', 'Sensores sem comunicação', offline + ' <small>de ' + total + '</small>', 'status-offline', 'Sem medida há mais de ' + MINUTOS_SEM_SINAL + ' min');
             } else {
-                cards += criarCard('card-normal', 'Sensores sem comunicação',
-                    '0 <small>de ' + total + '</small>', 'status-normal', 'Todos enviando dados');
+                cards += criarCard('card-normal', 'Sensores sem comunicação', '0 <small>de ' + total + '</small>', 'status-normal', 'Todos enviando dados');
             }
 
-            document.getElementById('cardsGerais').innerHTML = cards;
+            cardsGerais.innerHTML = cards;
         }
 
-
-        // =====================================================================
-        // TELA INICIAL: QUADRO COM TODAS AS SALAS
-        // Ordem de prioridade: vermelho → amarelo → cinza → verde
-        // =====================================================================
-
-        function criarCardSala(sala) {
-            var classes = 'sala ' + sala.status;
-            if (estaPertoDoLimite(sala)) {
-                classes = classes + ' risco';
-            }
-
-            return '<button class="' + classes + '" onclick="abrirSala(' + sala.id + ')">' +
-                       '<span class="sala-nome">' + sala.nome + '</span>' +
-                       '<span class="sala-temp">' + formatarTemp(sala.temperatura) + '</span>' +
-                       '<span class="sala-info">' + textoDaSala(sala) + '</span>' +
-                   '</button>';
-        }
-
-        function montarQuadroSalas() {
-
+        // Ordem de prioridade: vermelho -> amarelo -> cinza -> verde
+        function desenharSalas() {
             if (salas.length == 0) {
-                document.getElementById('quadroSalas').innerHTML = '<p class="mensagem-vazia">Nenhuma sala cadastrada nesta filial.</p>';
+                quadroSalas.innerHTML = '<p class="mensagem-vazia">Nenhuma sala cadastrada nesta filial.</p>';
                 return;
             }
 
-            // separa as salas em 4 grupos, um para cada cor
             var vermelhas = '';
             var amarelas = '';
             var cinzas = '';
@@ -596,7 +360,7 @@
 
                 if (estaForaDaFaixa(sala)) {
                     vermelhas += criarCardSala(sala);
-                } else if (estaPertoDoLimite(sala)) {
+                } else if (sala.status == 'risco') {
                     amarelas += criarCardSala(sala);
                 } else if (sala.status == 'offline') {
                     cinzas += criarCardSala(sala);
@@ -605,143 +369,88 @@
                 }
             }
 
-            // junta os grupos na ordem de prioridade
-            document.getElementById('quadroSalas').innerHTML = vermelhas + amarelas + cinzas + verdes;
+            quadroSalas.innerHTML = vermelhas + amarelas + cinzas + verdes;
         }
 
-
-        // =====================================================================
-        // TELA DA SALA (abre ao clicar no card de uma sala)
-        // =====================================================================
-
-        // Desenha a FAIXA IDEAL (20 °C a 26 °C) como uma área verde clara no fundo do gráfico
-        var faixaIdeal = {
-            id: 'faixaIdeal',
-            beforeDatasetsDraw: function (chart) {
-                var ctx = chart.ctx;
-                var area = chart.chartArea;
-
-                var yMaxima = chart.scales.y.getPixelForValue(LIMITE_MAXIMO);
-                var yMinima = chart.scales.y.getPixelForValue(LIMITE_MINIMO);
-
-                ctx.save();
-
-                // área sombreada
-                ctx.fillStyle = 'rgba(22, 199, 90, 0.08)';
-                ctx.fillRect(area.left, yMaxima, area.right - area.left, yMinima - yMaxima);
-
-                // bordas tracejadas
-                ctx.setLineDash([6, 6]);
-                ctx.lineWidth = 1.5;
-                ctx.strokeStyle = 'rgba(22, 199, 90, 0.7)';
-
-                ctx.beginPath();
-                ctx.moveTo(area.left, yMaxima);
-                ctx.lineTo(area.right, yMaxima);
-                ctx.moveTo(area.left, yMinima);
-                ctx.lineTo(area.right, yMinima);
-                ctx.stroke();
-
-                ctx.restore();
+        function criarCardSala(sala) {
+            // no CSS, "perto do limite" é a classe "normal risco"
+            var classe = sala.status;
+            if (sala.status == 'risco') {
+                classe = 'normal risco';
             }
-        };
 
-        // Cor padrão dos textos dos gráficos (eixos)
-        Chart.defaults.color = corTexto;
-        Chart.defaults.font.family = "'Montserrat', Arial, sans-serif";
-
-        var graficoSala = new Chart(document.getElementById('graficoSala'), {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [{
-                    label: 'Temperatura média',
-                    data: [],
-                    borderColor: corLaranja,
-                    backgroundColor: corLaranja,
-                    borderWidth: 2.5,
-                    pointRadius: 3,
-                    pointHoverRadius: 5,
-                    tension: 0.3
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                // passar o mouse em qualquer lugar da linha mostra o valor mais próximo
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        callbacks: {
-                            label: function (item) {
-                                return ' Média: ' + formatarTemp(item.parsed.y);
-                            }
-                        }
-                    }
-                },
-                scales: {
-                    // com um ponto a cada 2 min são até 720 pontos: mostra só ~12 horários no eixo
-                    x: { grid: { color: corGrade }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
-                    y: {
-                        min: 16,
-                        max: 30,
-                        grid: { color: corGrade },
-                        ticks: {
-                            callback: function (valor) {
-                                return valor + ' °C';
-                            }
-                        }
-                    }
-                }
-            },
-            plugins: [faixaIdeal]
-        });
-
-        // Clique no card da sala: abre a tela da sala já nas últimas 24 h
-        function abrirSala(id) {
-            diaAtual = 0;
-            document.getElementById('selectDia').value = 0;
-            mostrarAba('vistaSala', 'botaoGeral');
-            mostrarSala(id);
+            return '<button class="sala ' + classe + '" onclick="abrirSala(' + sala.id + ')">' +
+                       '<span class="sala-nome">' + sala.nome + '</span>' +
+                       '<span class="sala-temp">' + formatarTemp(sala.temperatura) + '</span>' +
+                       '<span class="sala-info">' + textoDaSala(sala) + '</span>' +
+                   '</button>';
         }
 
-        // Preenche os KPIs (situação AGORA) e o gráfico da sala
-        function mostrarSala(id) {
-            var sala = buscarSalaPorId(id);
+        function textoDaSala(sala) {
+            if (estaForaDaFaixa(sala)) {
+                if (sala.minutos == null) return 'Fora da faixa';
+                return 'Fora da faixa · ' + formatarMinutos(sala.minutos);
+            }
+            if (sala.status == 'offline') {
+                if (sala.minutos == null) return 'Sem dados';
+                return 'Sem sinal · ' + formatarMinutos(sala.minutos);
+            }
+            if (sala.status == 'risco') {
+                return 'Perto do limite';
+            }
+            return 'Na faixa';
+        }
+
+
+        // =====================================================================
+        // 4) TELA 2: SALA (KPIs + gráfico)
+        // =====================================================================
+
+        function abrirSala(id) {
+            salaAtual = id;
+            selectSala.value = id;
+            mostrarTela('vistaSala');
+            desenharTelaSala();
+        }
+
+        function trocarDia(dia) {
+            diaAtual = dia;
+            atualizarGrafico();
+        }
+
+        function desenharTelaSala() {
+            var sala = buscarSalaPorId(salaAtual);
             if (sala == null) {
                 return;
             }
-            salaAtual = sala.id;
 
-            document.getElementById('selectSala').value = sala.id;
-            document.getElementById('tituloSala').innerHTML = sala.nome;
+            tituloSala.innerHTML = sala.nome;
 
-            // linha de atualização (última leitura)
-            var atualizacao = document.getElementById('atualizacaoSala');
             if (sala.status == 'offline') {
-                atualizacao.classList.add('sem-sinal');
+                atualizacaoSala.classList.add('sem-sinal');
                 if (sala.desde == null) {
-                    atualizacao.innerHTML = '<span class="pulso"></span> Este sensor ainda não enviou nenhuma medida';
+                    atualizacaoSala.innerHTML = '<span class="pulso"></span> Este sensor ainda não enviou nenhuma medida';
                 } else {
-                    atualizacao.innerHTML = '<span class="pulso"></span> Sensor sem comunicação · última leitura às ' + sala.desde;
+                    atualizacaoSala.innerHTML = '<span class="pulso"></span> Sensor sem comunicação · última leitura às ' + sala.desde;
                 }
             } else {
-                atualizacao.classList.remove('sem-sinal');
-                var agora = new Date().toLocaleTimeString('pt-BR');
-                atualizacao.innerHTML = '<span class="pulso"></span> Dados ao vivo · atualizado às ' + agora;
+                atualizacaoSala.classList.remove('sem-sinal');
+                atualizacaoSala.innerHTML = '<span class="pulso"></span> Dados ao vivo · atualizado às ' + horaAgora();
             }
 
-            // ----- KPIs da sala -----
+            desenharKpisSala(sala);
+            buscarOcorrencias(sala.id);
+            atualizarGrafico();
+        }
+
+        function desenharKpisSala(sala) {
             var cards = '';
 
             // 1) Temperatura
             if (sala.status == 'offline') {
-                var detalheTemp = 'Nenhuma medida recebida';
-                if (sala.desde != null) {
-                    detalheTemp = 'às ' + sala.desde;
-                }
-                cards += criarCard('card-offline', 'Última temperatura recebida', formatarTemp(sala.temperatura), 'status-offline', detalheTemp);
+                var detalhe = 'Nenhuma medida recebida';
+                if (sala.desde != null) detalhe = 'às ' + sala.desde;
+                cards += criarCard('card-offline', 'Última temperatura recebida', formatarTemp(sala.temperatura), 'status-offline', detalhe);
             } else if (estaForaDaFaixa(sala)) {
                 cards += criarCard('card-alerta', 'Temperatura atual', formatarTemp(sala.temperatura), 'status-atencao', 'Faixa ideal: 20 °C a 26 °C');
             } else {
@@ -757,219 +466,284 @@
                     '<span class="destaque-alerta">−' + formatarNumero(LIMITE_MINIMO - sala.temperatura) + ' °C</span> abaixo do limite mínimo');
             } else if (sala.status == 'offline') {
                 cards += criarCard('card-offline', 'Situação', 'Sem sinal', 'status-offline', 'Não dá para saber a temperatura atual');
-            } else if (estaPertoDoLimite(sala)) {
+            } else if (sala.status == 'risco') {
                 cards += criarCard('card-limite', 'Situação', 'Perto do limite', 'status-limite', 'Ainda na faixa, mas a até 0,5 °C de sair');
             } else {
                 cards += criarCard('card-normal', 'Situação', 'Na faixa', 'status-normal', 'Temperatura dentro dos limites');
             }
 
-            // 3) Alerta ativo — há quanto tempo a sala está com problema
-            if (estaForaDaFaixa(sala)) {
-                if (sala.minutos == null) {
-                    cards += criarCard('card-alerta', 'Alerta ativo', 'Sim', 'status-atencao', 'Não esteve na faixa nas medidas registradas');
-                } else {
-                    cards += criarCard('card-alerta', 'Alerta ativo há', formatarMinutos(sala.minutos), 'status-atencao', 'última vez na faixa às ' + sala.desde);
-                }
+            // 3) Alerta ativo
+            if (estaForaDaFaixa(sala) && sala.minutos != null) {
+                cards += criarCard('card-alerta', 'Alerta ativo há', formatarMinutos(sala.minutos), 'status-atencao', 'última vez na faixa às ' + sala.desde);
+            } else if (estaForaDaFaixa(sala)) {
+                cards += criarCard('card-alerta', 'Alerta ativo', 'Sim', 'status-atencao', 'Não esteve na faixa nas medidas registradas');
+            } else if (sala.status == 'offline' && sala.minutos != null) {
+                cards += criarCard('card-offline', 'Sem comunicação há', formatarMinutos(sala.minutos), 'status-offline', 'desde ' + sala.desde);
             } else if (sala.status == 'offline') {
-                if (sala.minutos == null) {
-                    cards += criarCard('card-offline', 'Sem comunicação', '--', 'status-offline', 'Sensor sem medidas');
-                } else {
-                    cards += criarCard('card-offline', 'Sem comunicação há', formatarMinutos(sala.minutos), 'status-offline', 'desde ' + sala.desde);
-                }
+                cards += criarCard('card-offline', 'Sem comunicação', '--', 'status-offline', 'Sensor sem medidas');
             } else {
                 cards += criarCard('card-normal', 'Alerta ativo', 'Nenhum', 'status-normal', 'Sala funcionando normalmente');
             }
 
-            // 4) Ocorrências nas últimas 24 h — começa como "carregando" e é preenchido pela API
+            // 4) Ocorrências (preenchido pela função buscarOcorrencias)
             cards += '<div class="card" id="cardOcorrencias">' +
                          '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
                          '<div class="valor">...</div>' +
                          '<div class="detalhe">Carregando</div>' +
                      '</div>';
 
-            document.getElementById('cardsSala').innerHTML = cards;
-
-            buscarOcorrencias(sala.id);
-            atualizarGrafico();
+            cardsSala.innerHTML = cards;
         }
 
-        // Uma hora "saiu da faixa" se a máxima passou de 26 °C ou a mínima ficou abaixo de 20 °C
-        function horaForaDaFaixa(linha) {
-            if (Number(linha.maxima) > LIMITE_MAXIMO || Number(linha.minima) < LIMITE_MINIMO) {
-                return true;
-            }
-            return false;
-        }
-
-        // KPI 4: quantas vezes a sala saiu da faixa nas últimas 24 h
+        // Ocorrência = cada vez que a sala SAIU da faixa (uma hora fora depois de uma hora normal)
         function buscarOcorrencias(idSala) {
-
-            fetch('/medidas/porHora/' + idSala + '/0').then(function (resposta) {
-
-                if (resposta.ok) {
-                    resposta.json().then(function (lista) {
-
-                        // se o usuário já trocou de sala, ignora esta resposta
-                        if (idSala != salaAtual) {
-                            return;
-                        }
-
-                        var ocorrencias = 0;      // quantas vezes SAIU da faixa
-                        var horasFora = 0;        // quantas horas teve temperatura fora da faixa
-                        var horaAnteriorFora = false;
-
-                        for (var i = 0; i < lista.length; i++) {
-                            var fora = horaForaDaFaixa(lista[i]);
-
-                            if (fora) {
-                                horasFora++;
-                                // só conta uma nova ocorrência quando a hora anterior estava normal
-                                if (horaAnteriorFora == false) {
-                                    ocorrencias++;
-                                }
-                            }
-                            horaAnteriorFora = fora;
-                        }
-
-                        var card = document.getElementById('cardOcorrencias');
-                        if (ocorrencias > 0) {
-                            card.className = 'card card-alerta';
-                            card.innerHTML =
-                                '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
-                                '<div class="valor">' + ocorrencias + '</div>' +
-                                '<div class="detalhe">' + horasFora + 'h com temperatura fora da faixa</div>';
-                        } else {
-                            card.className = 'card card-normal';
-                            card.innerHTML =
-                                '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
-                                '<div class="valor">0</div>' +
-                                '<div class="detalhe">Não saiu da faixa</div>';
-                        }
-                    });
-                } else {
-                    console.log('Erro ao buscar as ocorrências: ', resposta.status);
-                }
-
-            }).catch(function (erro) {
-                console.log(erro);
-            });
-        }
-
-        // Troca o período do gráfico (0 = últimas 24 h, 1 = ontem ... 7 = há 7 dias)
-        function trocarDia(diasAtras) {
-            diaAtual = diasAtras;
-            atualizarGrafico();
-        }
-
-        // Busca as temperaturas da sala/período escolhidos e desenha o gráfico
-        // (um ponto a cada 30 segundos — rota /medidas/grafico)
-        function atualizarGrafico() {
-            var idSala = salaAtual;
-            var dia = diaAtual;
-
-            // título do gráfico
-            var titulo = 'Temperatura · últimas 24 horas';
-            if (dia == 1) {
-                titulo = 'Temperatura · ontem, ' + diaDaSemana(1) + ' ' + dataDoDia(1);
-            } else if (dia > 1) {
-                titulo = 'Temperatura · ' + diaDaSemana(dia) + ', ' + dataDoDia(dia);
-            }
-            document.getElementById('tituloGrafico').innerHTML = titulo;
-
-            fetch('/medidas/grafico/' + idSala + '/' + dia)
-                .then(function (resposta) { return resposta.json(); })
+            fetch('/medidas/porHora/' + idSala)
+                .then(function (resposta) {
+                    return resposta.json();
+                })
                 .then(function (lista) {
 
-                    // se deu erro na API (não veio lista) ou o usuário já trocou de sala/período, ignora
-                    if (!Array.isArray(lista) || idSala != salaAtual || dia != diaAtual) {
-                        return;
-                    }
-
-                    var horarios = [];   // eixo X: "14:06:00", "14:06:30"...
-                    var medias = [];     // eixo Y: temperatura média de cada 30 segundos
-                    var cores = [];      // vermelho = saiu da faixa naquele intervalo
-                    var tamanhos = [];   // só mostra a bolinha nos pontos fora da faixa
-                    var pontosFora = 0;
-                    var maxima = null;
-                    var minima = null;
+                    var ocorrencias = 0;
+                    var horasFora = 0;
+                    var horaAnteriorFora = false;
 
                     for (var i = 0; i < lista.length; i++) {
-                        var linha = lista[i];
+                        var fora = Number(lista[i].maxima) > LIMITE_MAXIMO || Number(lista[i].minima) < LIMITE_MINIMO;
 
-                        // dia_hora vem como "2026-11-27 14:06:30": da posição 11 em diante é o horário
-                        horarios.push(linha.dia_hora.substring(11));
-                        medias.push(Number(linha.media));
-
-                        if (horaForaDaFaixa(linha)) {
-                            cores.push(corVermelha);
-                            tamanhos.push(3);
-                            pontosFora++;
-                        } else {
-                            cores.push(corLaranja);
-                            tamanhos.push(0);
+                        if (fora) {
+                            horasFora++;
+                            if (horaAnteriorFora == false) {
+                                ocorrencias++;
+                            }
                         }
-
-                        if (maxima == null || Number(linha.maxima) > maxima) maxima = Number(linha.maxima);
-                        if (minima == null || Number(linha.minima) < minima) minima = Number(linha.minima);
+                        horaAnteriorFora = fora;
                     }
 
-                    // resumo embaixo do título (cada ponto vale 30 segundos)
-                    var resumo = 'Nenhuma medida registrada neste período';
-                    if (lista.length > 0) {
-                        resumo = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ';
-                        if (pontosFora == 0) {
-                            resumo += 'Sempre dentro da faixa';
-                        } else {
-                            resumo += formatarMinutos(Math.round(pontosFora * 30 / 60)) + ' fora da faixa';
-                        }
+                    var card = document.getElementById('cardOcorrencias');
+                    if (ocorrencias > 0) {
+                        card.className = 'card card-alerta';
+                        card.innerHTML = '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
+                                         '<div class="valor">' + ocorrencias + '</div>' +
+                                         '<div class="detalhe">' + horasFora + 'h com temperatura fora da faixa</div>';
+                    } else {
+                        card.className = 'card card-normal';
+                        card.innerHTML = '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
+                                         '<div class="valor">0</div>' +
+                                         '<div class="detalhe">Não saiu da faixa</div>';
                     }
-                    document.getElementById('resumoGrafico').innerHTML = resumo;
-
-                    // atualiza o gráfico ('none' = sem animação, para a linha não "pular" a cada 30 s)
-                    var serie = graficoSala.data.datasets[0];
-                    graficoSala.data.labels = horarios;
-                    serie.data = medias;
-                    serie.pointBackgroundColor = cores;
-                    serie.pointBorderColor = cores;
-                    serie.pointRadius = tamanhos;
-                    graficoSala.update('none');
                 })
                 .catch(function (erro) {
-                    console.log('Erro ao buscar as medidas do gráfico: ', erro);
+                    console.log('Erro ao buscar as ocorrências: ', erro);
                 });
         }
 
 
         // =====================================================================
-        // PREENCHE OS SELECTS (salas e períodos)
+        // 5) GRÁFICO (Chart.js) — atualizado a cada 10 segundos junto com o resto
         // =====================================================================
 
-        function preencherSelects() {
-            var opcoesSalas = '';
-            for (var i = 0; i < salas.length; i++) {
-                opcoesSalas += '<option value="' + salas[i].id + '">' + salas[i].nome + '</option>';
-            }
-            document.getElementById('selectSala').innerHTML = opcoesSalas;
+        // Pinta a faixa ideal (20 °C a 26 °C) de verde clarinho no fundo do gráfico
+        var pluginFaixaIdeal = {
+            id: 'faixaIdeal',
+            beforeDatasetsDraw: function (chart) {
+                var ctx = chart.ctx;
+                var area = chart.chartArea;
+                var yMaximo = chart.scales.y.getPixelForValue(LIMITE_MAXIMO);
+                var yMinimo = chart.scales.y.getPixelForValue(LIMITE_MINIMO);
 
-            // Últimas 24 horas, Ontem, Há 2 dias ... Há 7 dias
-            var opcoesDias = '<option value="0">Últimas 24 horas</option>';
-            for (var d = 1; d <= 7; d++) {
-                var nome = 'Há ' + d + ' dias';
-                if (d == 1) {
-                    nome = 'Ontem';
-                }
-                opcoesDias += '<option value="' + d + '">' + nome + ' (' + dataDoDia(d) + ')</option>';
+                ctx.save();
+                ctx.fillStyle = 'rgba(22, 199, 90, 0.08)';
+                ctx.fillRect(area.left, yMaximo, area.right - area.left, yMinimo - yMaximo);
+                ctx.restore();
             }
-            document.getElementById('selectDia').innerHTML = opcoesDias;
+        };
+
+        Chart.defaults.color = '#aaaabb';
+        Chart.defaults.font.family = "'Montserrat', Arial, sans-serif";
+
+        var grafico = new Chart(document.getElementById('graficoSala'), {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Temperatura',
+                    data: [],
+                    borderColor: '#ff9f1c',
+                    backgroundColor: '#ff9f1c',
+                    borderWidth: 2.5,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (item) {
+                                return ' Média: ' + formatarTemp(item.parsed.y);
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { grid: { color: 'rgba(255, 255, 255, 0.06)' }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
+                    y: {
+                        min: 16,
+                        max: 30,
+                        grid: { color: 'rgba(255, 255, 255, 0.06)' },
+                        ticks: {
+                            callback: function (valor) {
+                                return valor + ' °C';
+                            }
+                        }
+                    }
+                }
+            },
+            plugins: [pluginFaixaIdeal]
+        });
+
+        function atualizarGrafico() {
+
+            // título conforme o período escolhido
+            if (diaAtual == 0) {
+                tituloGrafico.innerHTML = 'Temperatura · últimas 24 horas';
+            } else {
+                tituloGrafico.innerHTML = 'Temperatura · ' + selectDia.options[selectDia.selectedIndex].text;
+            }
+
+            fetch('/medidas/grafico/' + salaAtual + '/' + diaAtual)
+                .then(function (resposta) {
+                    return resposta.json();
+                })
+                .then(function (lista) {
+
+                    var horarios = [];     // eixo X
+                    var medias = [];       // eixo Y
+                    var cores = [];        // vermelho = minuto fora da faixa
+                    var tamanhos = [];     // bolinha só aparece nos minutos fora da faixa
+                    var minutosFora = 0;
+                    var maxima = null;
+                    var minima = null;
+
+                    for (var i = 0; i < lista.length; i++) {
+                        var linha = lista[i];
+                        var linhaMaxima = Number(linha.maxima);
+                        var linhaMinima = Number(linha.minima);
+
+                        // minuto vem como "2026-12-02 14:05": da posição 11 em diante é o horário
+                        horarios.push(linha.minuto.substring(11));
+                        medias.push(Number(linha.media));
+
+                        if (linhaMaxima > LIMITE_MAXIMO || linhaMinima < LIMITE_MINIMO) {
+                            cores.push('#ff4545');
+                            tamanhos.push(3);
+                            minutosFora++;
+                        } else {
+                            cores.push('#ff9f1c');
+                            tamanhos.push(0);
+                        }
+
+                        if (maxima == null || linhaMaxima > maxima) maxima = linhaMaxima;
+                        if (minima == null || linhaMinima < minima) minima = linhaMinima;
+                    }
+
+                    // resumo embaixo do título
+                    if (lista.length == 0) {
+                        resumoGrafico.innerHTML = 'Nenhuma medida registrada neste período';
+                    } else if (minutosFora == 0) {
+                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · Sempre dentro da faixa';
+                    } else {
+                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ' + formatarMinutos(minutosFora) + ' fora da faixa';
+                    }
+
+                    // troca os dados do gráfico ('none' = sem animação, para não "pular" a cada 10 s)
+                    var serie = grafico.data.datasets[0];
+                    grafico.data.labels = horarios;
+                    serie.data = medias;
+                    serie.pointBackgroundColor = cores;
+                    serie.pointBorderColor = cores;
+                    serie.pointRadius = tamanhos;
+                    grafico.update('none');
+                })
+                .catch(function (erro) {
+                    console.log('Erro ao buscar o gráfico: ', erro);
+                });
         }
 
 
         // =====================================================================
-        // INÍCIO: só busca os dados se alguém fez login
+        // 6) FUNÇÕES DE APOIO
         // =====================================================================
 
+        // troca entre a tela 1 (vistaGeral) e a tela 2 (vistaSala)
+        function mostrarTela(idTela) {
+            vistaGeral.classList.remove('ativa');
+            vistaSala.classList.remove('ativa');
+            document.getElementById(idTela).classList.add('ativa');
+            grafico.resize();
+            window.scrollTo(0, 0);
+        }
+
+        function preencherSelectSalas() {
+            var opcoes = '';
+            for (var i = 0; i < salas.length; i++) {
+                opcoes += '<option value="' + salas[i].id + '">' + salas[i].nome + '</option>';
+            }
+            selectSala.innerHTML = opcoes;
+        }
+
+        // Últimas 24 horas, Ontem (01/12), Há 2 dias (30/11) ... Há 7 dias
+        function preencherSelectDias() {
+            var opcoes = '<option value="0">Últimas 24 horas</option>';
+            for (var dia = 1; dia <= 7; dia++) {
+                var data = new Date();
+                data.setDate(data.getDate() - dia);
+                var dataTexto = String(data.getDate()).padStart(2, '0') + '/' + String(data.getMonth() + 1).padStart(2, '0');
+
+                var nome = 'Há ' + dia + ' dias';
+                if (dia == 1) nome = 'Ontem';
+
+                opcoes += '<option value="' + dia + '">' + nome + ' (' + dataTexto + ')</option>';
+            }
+            selectDia.innerHTML = opcoes;
+        }
+
+        function criarCard(classe, titulo, valor, classeValor, detalhe) {
+            return '<div class="card ' + classe + '">' +
+                       '<div class="titulo">' + titulo + '</div>' +
+                       '<div class="valor ' + classeValor + '">' + valor + '</div>' +
+                       '<div class="detalhe">' + detalhe + '</div>' +
+                   '</div>';
+        }
+
+        // 22.8 -> "22,8 °C"   |   null -> "-- °C"
+        function formatarTemp(valor) {
+            if (valor == null) return '-- °C';
+            return valor.toFixed(1).replace('.', ',') + ' °C';
+        }
+
+        // 2.4 -> "2,4"
+        function formatarNumero(valor) {
+            return valor.toFixed(1).replace('.', ',');
+        }
+
+        // 96 -> "1h 36min"
+        function formatarMinutos(minutos) {
+            if (minutos < 60) return minutos + ' min';
+            return Math.floor(minutos / 60) + 'h ' + (minutos % 60) + 'min';
+        }
+
+        function horaAgora() {
+            return new Date().toLocaleTimeString('pt-BR');
+        }
+
+
+        // ---------- só começa se alguém fez login ----------
         if (sessionStorage.ID_USUARIO != undefined) {
-            buscarFilial();
+            iniciar();
         }
     </script>
 
