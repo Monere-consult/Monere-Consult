@@ -1,57 +1,49 @@
-var mysql = require("mysql2");
 var database = require("../database/config")
 
-// Filtro de período usado pelos dois selects:
-// 0 = últimas 24 horas | 1 = ontem (o dia inteiro) | 2 = anteontem ... até 7
-function filtroDoPeriodo(diasAtras) {
-    if (diasAtras == 0) {
-        return "m.momento >= NOW() - INTERVAL 24 HOUR";
+// Gráfico de linha de UMA sala: uma linha por MINUTO (média, máxima e mínima daquele minuto).
+// dia = 0 -> últimas 24 horas | dia = 1 -> ontem (dia inteiro) | dia = 2 -> anteontem ... até 7
+// minuto sai no formato '2026-12-02 14:05'
+function buscarGrafico(idSala, dia) {
+    var periodo = "medidaSensor.momento >= NOW() - INTERVAL 24 HOUR";
+    if (dia > 0) {
+        periodo = `DATE(medidaSensor.momento) = CURDATE() - INTERVAL ${dia} DAY`;
     }
-    return "DATE(m.momento) = CURDATE() - INTERVAL " + mysql.escape(diasAtras) + " DAY";
-}
 
-// Temperaturas de UMA sala, agrupadas por HORA.
-// Usado pelo card "Ocorrências nas últimas 24 h" (regra de negócio: conta por hora).
-// dia_hora sai no formato '2026-11-27 14'
-function buscarPorHora(idSala, diasAtras) {
     var instrucaoSql = `
-        SELECT DATE_FORMAT(m.momento, '%Y-%m-%d %H') AS dia_hora,
-               ROUND(AVG(m.temperatura), 1) AS media,
-               MAX(m.temperatura) AS maxima,
-               MIN(m.temperatura) AS minima
-        FROM medidaSensor m
-        INNER JOIN salaSensor ss ON m.fk_sensor = ss.id
-        WHERE ss.fk_sala = ${mysql.escape(idSala)}
-        AND ${filtroDoPeriodo(diasAtras)}
-        GROUP BY dia_hora
-        ORDER BY dia_hora;
+        SELECT DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H:%i') AS minuto,
+               ROUND(AVG(medidaSensor.temperatura), 1) AS media,
+               MAX(medidaSensor.temperatura) AS maxima,
+               MIN(medidaSensor.temperatura) AS minima
+        FROM medidaSensor
+        JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
+        WHERE salaSensor.fk_sala = ${idSala}
+        AND ${periodo}
+        GROUP BY minuto
+        ORDER BY minuto;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
     return database.executar(instrucaoSql);
 }
 
-// Temperaturas de UMA sala, agrupadas de 30 em 30 SEGUNDOS.
-// Usado só pelo gráfico de linha (é apenas visualização).
-// FLOOR(UNIX_TIMESTAMP / 30) * 30 "arredonda para baixo" o horário em blocos de 30 segundos.
-// dia_hora sai no formato '2026-11-27 14:06:30'
-function buscarGrafico(idSala, diasAtras) {
+// Card "Ocorrências nas últimas 24 h": uma linha por HORA com a máxima e a mínima.
+// Se numa hora a máxima passou de 26 °C ou a mínima ficou abaixo de 20 °C, a hora saiu da faixa.
+function buscarPorHora(idSala) {
     var instrucaoSql = `
-        SELECT DATE_FORMAT(FROM_UNIXTIME(FLOOR(UNIX_TIMESTAMP(m.momento) / 30) * 30), '%Y-%m-%d %H:%i:%s') AS dia_hora,
-               ROUND(AVG(m.temperatura), 1) AS media,
-               MAX(m.temperatura) AS maxima,
-               MIN(m.temperatura) AS minima
-        FROM medidaSensor m
-        INNER JOIN salaSensor ss ON m.fk_sensor = ss.id
-        WHERE ss.fk_sala = ${mysql.escape(idSala)}
-        AND ${filtroDoPeriodo(diasAtras)}
-        GROUP BY dia_hora
-        ORDER BY dia_hora;
+        SELECT DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H') AS hora,
+               MAX(medidaSensor.temperatura) AS maxima,
+               MIN(medidaSensor.temperatura) AS minima
+        FROM medidaSensor
+        JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
+        WHERE salaSensor.fk_sala = ${idSala}
+        AND medidaSensor.momento >= NOW() - INTERVAL 24 HOUR
+        GROUP BY hora
+        ORDER BY hora;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
     return database.executar(instrucaoSql);
 }
 
 module.exports = {
-    buscarPorHora,
-    buscarGrafico
+    buscarGrafico,
+    buscarPorHora
 };
