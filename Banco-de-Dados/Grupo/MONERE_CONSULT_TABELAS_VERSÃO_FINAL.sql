@@ -197,6 +197,55 @@ WHERE ss.fk_sala = 1
 AND m.momento >= NOW() - INTERVAL 30 MINUTE -- Essa linha filtra as medidas pelo horário, e mantém só as dos últimos 30 minutos
 ORDER BY m.momento;
 
+-- ===============================================================  VIEWS  ===========================================================
+
+-- FILIAL DO USUÁRIO
+
+CREATE VIEW vw_filial_usuario AS
+SELECT usuario.id           AS idUsuario,
+       empresa.razao_social AS empresa,
+       bioterio.id          AS idBioterio,
+       bioterio.nome        AS filial
+FROM usuario
+JOIN empresa  ON usuario.fk_empresa = empresa.id
+JOIN bioterio ON bioterio.fk_empresa = empresa.id;
+
+
+-- TODAS AS MEDIDAS, JÁ COM A SALA
+
+CREATE VIEW vw_medidas_sala AS
+SELECT sala.id                  AS idSala,
+       sala.nome                AS sala,
+       sala.fk_bioterio         AS idBioterio,
+       medidaSensor.temperatura,
+       medidaSensor.momento
+FROM medidaSensor
+JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
+JOIN sala       ON salaSensor.fk_sala = sala.id;
+
+
+-- ÚLTIMA MEDIDA E STATUS DE CADA SALA
+
+CREATE VIEW vw_status_sala AS
+SELECT sala.id          AS idSala,
+       sala.nome        AS sala,
+       sala.fk_bioterio AS idBioterio,
+       medidaSensor.temperatura,
+       medidaSensor.momento AS ultima_leitura,
+       CASE
+           WHEN medidaSensor.id IS NULL
+             OR medidaSensor.momento < NOW() - INTERVAL 5 MINUTE THEN 'offline'
+           WHEN medidaSensor.temperatura > 26 THEN 'acima'
+           WHEN medidaSensor.temperatura < 20 THEN 'abaixo'
+           WHEN medidaSensor.temperatura >= 25.5
+             OR medidaSensor.temperatura <= 20.5 THEN 'risco'
+           ELSE 'normal'
+       END AS status
+FROM sala
+LEFT JOIN salaSensor   ON salaSensor.fk_sala = sala.id
+LEFT JOIN medidaSensor ON medidaSensor.id = (SELECT MAX(id) FROM medidaSensor
+                                             WHERE fk_sensor = salaSensor.id);
+
 
   
   
