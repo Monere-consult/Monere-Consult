@@ -7,7 +7,7 @@
     <title>Dashboard de Temperatura | Monere Consult</title>
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/dashboard.css">
-    <link rel="icon" type="image/png" href="assets/img/logo2.png">
+    <link rel="icon" href="../assets/icon/favicon2.ico">
     <script src="../js/sessao.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -28,6 +28,15 @@
         <span class="menu-rotulo">Monitoramento</span>
 
         <nav class="menu">
+            <!-- acesso à home (página inicial do site) -->
+            <a class="aba" href="../index.html#inicio">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 11.5 12 4l9 7.5" />
+                    <path d="M5 10v10h5v-6h4v6h5V10" />
+                </svg>
+                Início
+            </a>
+
             <button class="aba ativa" onclick="mostrarTela('vistaGeral')">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="3" y="3" width="7" height="9" rx="1.5" />
@@ -35,7 +44,7 @@
                     <rect x="14" y="12" width="7" height="9" rx="1.5" />
                     <rect x="3" y="16" width="7" height="5" rx="1.5" />
                 </svg>
-                Visão geral
+                Situação atual das salas
             </button>
         </nav>
 
@@ -58,8 +67,8 @@
 
             <div class="topo">
                 <div>
-                    <h1>Visão geral</h1>
-                    <p>Situação atual de todas as salas monitoradas</p>
+                    <h1>Situação atual de todas as salas monitoradas</h1>
+                    <p id="subtituloGeral">Acompanhe a temperatura de cada sala da filial</p>
                 </div>
 
                 <div class="filtros">
@@ -81,6 +90,9 @@
             <!-- KPIs gerais (montados pela função desenharKpisGerais) -->
             <div class="cards" id="cardsGerais"></div>
 
+            <!-- KPI em barra: salas com mais de 30 min fora da faixa hoje (desenharKpiAlertasLongos) -->
+            <div class="barra-alertas barra-ok" id="barraAlertasLongos"></div>
+
             <!-- Quadro de salas (montado pela função desenharSalas) -->
             <div class="painel">
                 <div class="painel-cabecalho">
@@ -90,10 +102,10 @@
                     </div>
 
                     <div class="legenda">
-                        <span><i class="bolinha vermelho"></i> Fora da faixa</span>
-                        <span><i class="bolinha amarelo"></i> Perto do limite</span>
+                        <span><i class="bolinha vermelho"></i> Fora da faixa (abaixo de 20 °C ou acima de 26 °C)</span>
+                        <span><i class="bolinha amarelo"></i> Perto do limite (20 a 20,4 °C e 25,6 a 26 °C)</span>
                         <span><i class="bolinha cinza"></i> Sensor sem comunicação</span>
-                        <span><i class="bolinha verde"></i> Na faixa (20–26 °C)</span>
+                        <span><i class="bolinha verde"></i> Na faixa (20,5 a 25,5 °C)</span>
                     </div>
                 </div>
 
@@ -144,7 +156,10 @@
                     </div>
                     <div class="legenda">
                         <span><i class="bolinha laranja"></i> Temperatura</span>
-                        <span><i class="faixa-legenda"></i> Faixa ideal (20–26 °C)</span>
+                        <span><i class="faixa-legenda"></i> Na faixa (20,5 a 25,5 °C)</span>
+                        <span><i class="faixa-atencao"></i> Perto do limite</span>
+                        <span><i class="linha-limite"></i> Limite mínimo (20 °C)</span>
+                        <span><i class="linha-limite"></i> Limite máximo (26 °C)</span>
                     </div>
                 </div>
 
@@ -165,17 +180,25 @@
         // =====================================================================
 
         // ---------- CONFIGURAÇÕES ----------
-        let LIMITE_MINIMO = 20;           // abaixo disso: fora da faixa
-        let LIMITE_MAXIMO = 26;           // acima disso: fora da faixa
-        let MARGEM_RISCO = 0.5;           // até 0,5 °C dos limites: perto do limite
-        let MINUTOS_SEM_SINAL = 5;        // sem medida há mais de 5 min: sensor sem comunicação
-        let SEGUNDOS_ATUALIZACAO = 10;    // a dashboard busca os dados de novo a cada 10 segundos
+        // Faixas de temperatura:
+        //   fora da faixa    -> abaixo de 20 ou acima de 26
+        //   perto do limite  -> de 20 a 20,4 e de 25,6 a 26
+        //   na faixa         -> de 20,5 a 25,5
+        var LIMITE_MINIMO = 20;           // abaixo disso: fora da faixa
+        var LIMITE_MAXIMO = 26;           // acima disso: fora da faixa
+        var FAIXA_OK_MINIMA = 20.5;       // de 20 até 20,4: perto do limite
+        var FAIXA_OK_MAXIMA = 25.5;       // de 25,6 até 26: perto do limite
+        var MINUTOS_ALERTA_LONGO = 30;    // KPI da Visão geral: alertas que passaram de 30 minutos
+        var MINUTOS_SEM_SINAL = 5;        // sem medida há mais de 5 min: sensor sem comunicação
+        var SEGUNDOS_ATUALIZACAO = 10;    // a dashboard busca os dados de novo a cada 10 segundos
 
         // ---------- DADOS USADOS PELA PÁGINA ----------
-        let idBioterio = 0;     // filial do usuário (vem da rota /salas/filial)
-        let salas = [];         // salas da filial (vem da rota /salas/listar)
-        let salaAtual = 0;      // sala aberta na tela 2
-        let diaAtual = 0;       // período do gráfico: 0 = últimas 24 h, 1 = ontem ... 7
+        var idBioterio = 0;     // filial do usuário (vem da rota /salas/filial)
+        var salas = [];         // salas da filial (vem da rota /salas/listar)
+        var erroAlertasLongos = '';
+        var alertasLongos = []; // salas com alerta acima de 30 min hoje (vem da rota /salas/alertas)
+        var salaAtual = 0;      // sala aberta na tela 2
+        var diaAtual = 0;       // período do gráfico: 0 = últimas 24 h, 1 = ontem ... 7
 
 
         // =====================================================================
@@ -184,9 +207,7 @@
 
         function iniciar() {
             fetch('/salas/filial/' + sessionStorage.ID_USUARIO)
-                .then(function (resposta) {
-                    return resposta.json();
-                })
+                .then(lerJson)
                 .then(function (lista) {
 
                     if (lista.length == 0) {
@@ -194,7 +215,7 @@
                         return;
                     }
 
-                    let filial = lista[0];
+                    var filial = lista[0];
                     idBioterio = filial.idBioterio;
 
                     campoEmpresa.innerHTML = filial.empresa;
@@ -208,21 +229,19 @@
                 })
                 .catch(function (erro) {
                     console.log(erro);
-                    mostrarAviso('Não foi possível conectar com o servidor.');
+                    mostrarAviso('Não foi possível carregar a filial. ' + erro.message);
                 });
         }
 
         // Chamada a cada 10 segundos: busca as salas e redesenha a tela que estiver aberta
         function atualizar() {
             fetch('/salas/listar/' + idBioterio)
-                .then(function (resposta) {
-                    return resposta.json();
-                })
+                .then(lerJson)
                 .then(function (lista) {
 
                     // transforma cada linha do banco em uma sala com status
                     salas = [];
-                    for (let i = 0; i < lista.length; i++) {
+                    for (var i = 0; i < lista.length; i++) {
                         salas.push(criarSala(lista[i]));
                     }
 
@@ -232,7 +251,9 @@
                     }
 
                     desenharKpisGerais();
+                    desenharKpiAlertasLongos();
                     desenharSalas();
+                    buscarAlertasLongos();
                     atualizacaoGeral.innerHTML = '<span class="pulso"></span> Dados ao vivo · atualizado às ' + horaAgora();
 
                     // se a tela da sala estiver aberta, atualiza ela também (KPIs + gráfico)
@@ -242,7 +263,18 @@
                 })
                 .catch(function (erro) {
                     console.log('Erro ao buscar as salas: ', erro);
+                    mostrarAviso('Não foi possível carregar as salas. ' + erro.message);
                 });
+        }
+
+        // Converte a resposta em JSON. Se a API devolveu erro (404, 500...), mostra o erro na tela
+        function lerJson(resposta) {
+            if (!resposta.ok) {
+                return resposta.text().then(function (texto) {
+                    throw new Error('A API respondeu ' + resposta.status + ': ' + texto.substring(0, 200));
+                });
+            }
+            return resposta.json();
         }
 
         function mostrarAviso(texto) {
@@ -257,7 +289,7 @@
 
         // status pode ser: 'offline', 'acima', 'abaixo', 'risco' ou 'normal'
         function criarSala(linha) {
-            let sala = {
+            var sala = {
                 id: linha.id,
                 nome: linha.nome,
                 temperatura: null,
@@ -283,7 +315,8 @@
                 sala.status = 'abaixo';
                 sala.minutos = linha.minutos_fora_faixa;
                 sala.desde = linha.hora_ultima_na_faixa;
-            } else if (sala.temperatura >= LIMITE_MAXIMO - MARGEM_RISCO || sala.temperatura <= LIMITE_MINIMO + MARGEM_RISCO) {
+            } else if (sala.temperatura > FAIXA_OK_MAXIMA || sala.temperatura < FAIXA_OK_MINIMA) {
+                // entre 25,6 e 26 ou entre 20 e 20,4
                 sala.status = 'risco';
             }
 
@@ -295,7 +328,7 @@
         }
 
         function buscarSalaPorId(id) {
-            for (let i = 0; i < salas.length; i++) {
+            for (var i = 0; i < salas.length; i++) {
                 if (salas[i].id == id) {
                     return salas[i];
                 }
@@ -309,29 +342,29 @@
         // =====================================================================
 
         function desenharKpisGerais() {
-            let total = salas.length;
-            let fora = 0;
-            let risco = 0;
-            let offline = 0;
+            var total = salas.length;
+            var fora = 0;
+            var risco = 0;
+            var offline = 0;
 
-            for (let i = 0; i < salas.length; i++) {
+            for (var i = 0; i < salas.length; i++) {
                 if (estaForaDaFaixa(salas[i])) fora++;
                 if (salas[i].status == 'risco') risco++;
                 if (salas[i].status == 'offline') offline++;
             }
 
-            let cards = '';
+            var cards = '';
 
             if (fora > 0) {
-                cards += criarCard('card-alerta', 'Salas fora da faixa agora', fora + ' <small>de ' + total + '</small>', 'status-atencao', 'Fora de 20 °C a 26 °C');
+                cards += criarCard('card-alerta', 'Salas fora da faixa agora', fora + ' <small>de ' + total + '</small>', 'status-atencao', 'Abaixo de 20 °C ou acima de 26 °C');
             } else {
-                cards += criarCard('card-normal', 'Salas fora da faixa agora', '0 <small>de ' + total + '</small>', 'status-normal', 'Todas dentro de 20 °C a 26 °C');
+                cards += criarCard('card-normal', 'Salas fora da faixa agora', '0 <small>de ' + total + '</small>', 'status-normal', 'Nenhuma abaixo de 20 °C ou acima de 26 °C');
             }
 
             if (risco > 0) {
-                cards += criarCard('card-limite', 'Salas perto do limite', risco + ' <small>de ' + total + '</small>', 'status-limite', 'Até 0,5 °C de sair da faixa');
+                cards += criarCard('card-limite', 'Salas perto do limite', risco + ' <small>de ' + total + '</small>', 'status-limite', 'De 20 a 20,4 °C ou de 25,6 a 26 °C');
             } else {
-                cards += criarCard('card-normal', 'Salas perto do limite', '0 <small>de ' + total + '</small>', 'status-normal', 'Todas com folga dentro da faixa');
+                cards += criarCard('card-normal', 'Salas perto do limite', '0 <small>de ' + total + '</small>', 'status-normal', 'Nenhuma perto de 20 °C ou de 26 °C');
             }
 
             if (offline > 0) {
@@ -341,6 +374,121 @@
             }
 
             cardsGerais.innerHTML = cards;
+            desenharKpiAlertasLongos();
+        }
+
+        // Busca as salas que ficaram mais de 30 min fora da faixa hoje (maior período de cada sala)
+        function buscarAlertasLongos() {
+            fetch('/salas/alertas/' + idBioterio)
+                .then(lerJson)
+                .then(function (lista) {
+                    alertasLongos = lista;
+                    erroAlertasLongos = '';
+                    desenharKpiAlertasLongos();
+                })
+                .catch(function (erro) {
+                    console.log('Erro ao buscar os alertas acima de 30 min: ', erro);
+                    alertasLongos = [];
+                    erroAlertasLongos = erro.message;
+                    desenharKpiAlertasLongos();
+                });
+        }
+
+        // Monta a lista da barra: o que veio do banco + as salas que estão fora da faixa AGORA há mais de 30 min
+        // (o mesmo número que aparece no cartão da sala, então a barra e o cartão nunca discordam)
+        function montarListaAlertasLongos() {
+            var lista = [];
+
+            for (var i = 0; i < alertasLongos.length; i++) {
+                // sala sem sinal não entra na KPI
+                var salaDoAlerta = buscarSalaPorId(alertasLongos[i].id);
+                if (salaDoAlerta == null || salaDoAlerta.status == 'offline') {
+                    continue;
+                }
+
+                lista.push({
+                    id: alertasLongos[i].id,
+                    nome: alertasLongos[i].nome,
+                    minutos: Math.floor(Number(alertasLongos[i].maior_alerta_segundos) / 60),
+                    maxima: alertasLongos[i].maior_temperatura_fora == null ? null : Number(alertasLongos[i].maior_temperatura_fora),
+                    minima: alertasLongos[i].menor_temperatura_fora == null ? null : Number(alertasLongos[i].menor_temperatura_fora)
+                });
+            }
+
+            for (var j = 0; j < salas.length; j++) {
+                var sala = salas[j];
+                if (!estaForaDaFaixa(sala) || sala.minutos == null || Number(sala.minutos) <= MINUTOS_ALERTA_LONGO) {
+                    continue;
+                }
+
+                var existente = null;
+                for (var k = 0; k < lista.length; k++) {
+                    if (lista[k].id == sala.id) existente = lista[k];
+                }
+
+                if (existente == null) {
+                    lista.push({
+                        id: sala.id,
+                        nome: sala.nome,
+                        minutos: Number(sala.minutos),
+                        maxima: sala.status == 'acima' ? sala.temperatura : null,
+                        minima: sala.status == 'abaixo' ? sala.temperatura : null
+                    });
+                } else if (Number(sala.minutos) > existente.minutos) {
+                    existente.minutos = Number(sala.minutos);
+                }
+            }
+
+            lista.sort(function (a, b) {
+                return b.minutos - a.minutos;
+            });
+            return lista;
+        }
+
+        function desenharKpiAlertasLongos() {
+            var barra = document.getElementById('barraAlertasLongos');
+            if (barra == null) {
+                return;
+            }
+
+            var titulo = 'Alertas acima de ' + MINUTOS_ALERTA_LONGO + ' min hoje';
+            var lista = montarListaAlertasLongos();
+            var aviso = '';
+            if (erroAlertasLongos != '') {
+                aviso = '<div class="barra-vazia" style="color: var(--amarelo)">Histórico do dia indisponível: ' + erroAlertasLongos + '</div>';
+            }
+
+            if (lista.length == 0) {
+                barra.className = 'barra-alertas barra-ok';
+                barra.innerHTML = '<div class="barra-cabecalho"><span class="barra-titulo">' + titulo + '</span>' +
+                                  '<span class="barra-total">0 de ' + salas.length + ' salas</span></div>' +
+                                  '<div class="barra-vazia">Nenhuma sala passou de ' + MINUTOS_ALERTA_LONGO + ' min fora da faixa hoje</div>' + aviso;
+                return;
+            }
+
+            // uma linha por sala: nome | tempo fora da faixa | maior temperatura registrada fora da faixa
+            var linhas = '';
+            for (var i = 0; i < lista.length; i++) {
+                var temperaturas = '';
+                if (lista[i].maxima != null) {
+                    temperaturas += 'máx. ' + formatarTemp(lista[i].maxima);
+                }
+                if (lista[i].minima != null) {
+                    if (temperaturas != '') temperaturas += ' · ';
+                    temperaturas += 'mín. ' + formatarTemp(lista[i].minima);
+                }
+
+                linhas += '<button type="button" class="barra-linha" onclick="abrirSala(' + lista[i].id + ')">' +
+                          '<span class="barra-sala">' + lista[i].nome + '</span>' +
+                          '<span class="barra-tempo">' + formatarMinutos(lista[i].minutos) + ' fora da faixa</span>' +
+                          '<span class="barra-temp">' + temperaturas + '</span>' +
+                          '</button>';
+            }
+
+            barra.className = 'barra-alertas barra-alerta';
+            barra.innerHTML = '<div class="barra-cabecalho"><span class="barra-titulo">' + titulo + '</span>' +
+                              '<span class="barra-total">' + lista.length + ' de ' + salas.length + ' salas</span></div>' +
+                              linhas + aviso;
         }
 
         // Ordem de prioridade: vermelho -> amarelo -> cinza -> verde
@@ -350,13 +498,13 @@
                 return;
             }
 
-            let vermelhas = '';
-            let amarelas = '';
-            let cinzas = '';
-            let verdes = '';
+            var vermelhas = '';
+            var amarelas = '';
+            var cinzas = '';
+            var verdes = '';
 
-            for (let i = 0; i < salas.length; i++) {
-                let sala = salas[i];
+            for (var i = 0; i < salas.length; i++) {
+                var sala = salas[i];
 
                 if (estaForaDaFaixa(sala)) {
                     vermelhas += criarCardSala(sala);
@@ -374,13 +522,20 @@
 
         function criarCardSala(sala) {
             // no CSS, "perto do limite" é a classe "normal risco"
-            let classe = sala.status;
+            var classe = sala.status;
             if (sala.status == 'risco') {
                 classe = 'normal risco';
             }
 
+            // sem sinal: avisa que a temperatura mostrada é a última que a sala registrou
+            var rotulo = '';
+            if (sala.status == 'offline') {
+                rotulo = '<span class="sala-rotulo">Última temperatura registrada</span>';
+            }
+
             return '<button class="sala ' + classe + '" onclick="abrirSala(' + sala.id + ')">' +
                        '<span class="sala-nome">' + sala.nome + '</span>' +
+                       rotulo +
                        '<span class="sala-temp">' + formatarTemp(sala.temperatura) + '</span>' +
                        '<span class="sala-info">' + textoDaSala(sala) + '</span>' +
                    '</button>';
@@ -392,8 +547,7 @@
                 return 'Fora da faixa · ' + formatarMinutos(sala.minutos);
             }
             if (sala.status == 'offline') {
-                if (sala.minutos == null) return 'Sem dados';
-                return 'Sem sinal · ' + formatarMinutos(sala.minutos);
+                return 'Sem sinal há ' + formatarHoraMinuto(sala.minutos);
             }
             if (sala.status == 'risco') {
                 return 'Perto do limite';
@@ -419,7 +573,7 @@
         }
 
         function desenharTelaSala() {
-            let sala = buscarSalaPorId(salaAtual);
+            var sala = buscarSalaPorId(salaAtual);
             if (sala == null) {
                 return;
             }
@@ -428,11 +582,7 @@
 
             if (sala.status == 'offline') {
                 atualizacaoSala.classList.add('sem-sinal');
-                if (sala.desde == null) {
-                    atualizacaoSala.innerHTML = '<span class="pulso"></span> Este sensor ainda não enviou nenhuma medida';
-                } else {
-                    atualizacaoSala.innerHTML = '<span class="pulso"></span> Sensor sem comunicação · última leitura às ' + sala.desde;
-                }
+                atualizacaoSala.innerHTML = '<span class="pulso"></span> Sem sinal há ' + formatarHoraMinuto(sala.minutos) + ' · última leitura às ' + sala.desde;
             } else {
                 atualizacaoSala.classList.remove('sem-sinal');
                 atualizacaoSala.innerHTML = '<span class="pulso"></span> Dados ao vivo · atualizado às ' + horaAgora();
@@ -444,32 +594,30 @@
         }
 
         function desenharKpisSala(sala) {
-            let cards = '';
+            var cards = '';
 
-            // 1) Temperatura
-            if (sala.status == 'offline') {
-                let detalhe = 'Nenhuma medida recebida';
-                if (sala.desde != null) detalhe = 'às ' + sala.desde;
-                cards += criarCard('card-offline', 'Última temperatura recebida', formatarTemp(sala.temperatura), 'status-offline', detalhe);
-            } else if (estaForaDaFaixa(sala)) {
-                cards += criarCard('card-alerta', 'Temperatura atual', formatarTemp(sala.temperatura), 'status-atencao', 'Faixa ideal: 20 °C a 26 °C');
-            } else {
-                cards += criarCard('card-normal', 'Temperatura atual', formatarTemp(sala.temperatura), '', 'Faixa ideal: 20 °C a 26 °C');
-            }
-
-            // 2) Situação
+            // 1) Situação (agora é o primeiro KPI)
             if (sala.status == 'acima') {
                 cards += criarCard('card-alerta', 'Situação', 'Fora da faixa', 'status-atencao',
-                    '<span class="destaque-alerta">+' + formatarNumero(sala.temperatura - LIMITE_MAXIMO) + ' °C</span> acima do limite máximo');
+                    '<span class="destaque-alerta">+' + formatarNumero(sala.temperatura - LIMITE_MAXIMO) + ' °C</span> acima do limite máximo (26 °C)');
             } else if (sala.status == 'abaixo') {
                 cards += criarCard('card-alerta', 'Situação', 'Fora da faixa', 'status-atencao',
-                    '<span class="destaque-alerta">−' + formatarNumero(LIMITE_MINIMO - sala.temperatura) + ' °C</span> abaixo do limite mínimo');
+                    '<span class="destaque-alerta">−' + formatarNumero(LIMITE_MINIMO - sala.temperatura) + ' °C</span> abaixo do limite mínimo (20 °C)');
             } else if (sala.status == 'offline') {
                 cards += criarCard('card-offline', 'Situação', 'Sem sinal', 'status-offline', 'Não dá para saber a temperatura atual');
             } else if (sala.status == 'risco') {
-                cards += criarCard('card-limite', 'Situação', 'Perto do limite', 'status-limite', 'Ainda na faixa, mas a até 0,5 °C de sair');
+                cards += criarCard('card-limite', 'Situação', 'Perto do limite', 'status-limite', 'Ainda na faixa, mas perto de 20 °C ou de 26 °C');
             } else {
-                cards += criarCard('card-normal', 'Situação', 'Na faixa', 'status-normal', 'Temperatura dentro dos limites');
+                cards += criarCard('card-normal', 'Situação', 'Na faixa', 'status-normal', 'Entre 20,5 °C e 25,5 °C');
+            }
+
+            // 2) Temperatura
+            if (sala.status == 'offline') {
+                cards += criarCard('card-offline', 'Última temperatura recebida', formatarTemp(sala.temperatura), 'status-offline', 'às ' + sala.desde);
+            } else if (estaForaDaFaixa(sala)) {
+                cards += criarCard('card-alerta', 'Temperatura atual', formatarTemp(sala.temperatura), 'status-atencao', 'Limites: 20 °C a 26 °C');
+            } else {
+                cards += criarCard('card-normal', 'Temperatura atual', formatarTemp(sala.temperatura), '', 'Limites: 20 °C a 26 °C');
             }
 
             // 3) Alerta ativo
@@ -477,10 +625,8 @@
                 cards += criarCard('card-alerta', 'Alerta ativo há', formatarMinutos(sala.minutos), 'status-atencao', 'última vez na faixa às ' + sala.desde);
             } else if (estaForaDaFaixa(sala)) {
                 cards += criarCard('card-alerta', 'Alerta ativo', 'Sim', 'status-atencao', 'Não esteve na faixa nas medidas registradas');
-            } else if (sala.status == 'offline' && sala.minutos != null) {
-                cards += criarCard('card-offline', 'Sem comunicação há', formatarMinutos(sala.minutos), 'status-offline', 'desde ' + sala.desde);
             } else if (sala.status == 'offline') {
-                cards += criarCard('card-offline', 'Sem comunicação', '--', 'status-offline', 'Sensor sem medidas');
+                cards += criarCard('card-offline', 'Sem sinal há', formatarHoraMinuto(sala.minutos), 'status-offline', 'desde ' + sala.desde);
             } else {
                 cards += criarCard('card-normal', 'Alerta ativo', 'Nenhum', 'status-normal', 'Sala funcionando normalmente');
             }
@@ -503,12 +649,12 @@
                 })
                 .then(function (lista) {
 
-                    let ocorrencias = 0;
-                    let horasFora = 0;
-                    let horaAnteriorFora = false;
+                    var ocorrencias = 0;
+                    var horasFora = 0;
+                    var horaAnteriorFora = false;
 
-                    for (let i = 0; i < lista.length; i++) {
-                        let fora = Number(lista[i].maxima) > LIMITE_MAXIMO || Number(lista[i].minima) < LIMITE_MINIMO;
+                    for (var i = 0; i < lista.length; i++) {
+                        var fora = Number(lista[i].maxima) > LIMITE_MAXIMO || Number(lista[i].minima) < LIMITE_MINIMO;
 
                         if (fora) {
                             horasFora++;
@@ -519,7 +665,7 @@
                         horaAnteriorFora = fora;
                     }
 
-                    let card = document.getElementById('cardOcorrencias');
+                    var card = document.getElementById('cardOcorrencias');
                     if (ocorrencias > 0) {
                         card.className = 'card card-alerta';
                         card.innerHTML = '<div class="titulo">Ocorrências nas últimas 24 h</div>' +
@@ -542,18 +688,27 @@
         // 5) GRÁFICO (Chart.js) — atualizado a cada 10 segundos junto com o resto
         // =====================================================================
 
-        // Pinta a faixa ideal (20 °C a 26 °C) de verde clarinho no fundo do gráfico
-        let pluginFaixaIdeal = {
+        // Pinta no fundo do gráfico: verde = na faixa (20,5 a 25,5 °C)
+        // e amarelo = perto do limite (20 a 20,5 °C e 25,5 a 26 °C)
+        var pluginFaixaIdeal = {
             id: 'faixaIdeal',
             beforeDatasetsDraw: function (chart) {
-                let ctx = chart.ctx;
-                let area = chart.chartArea;
-                let yMaximo = chart.scales.y.getPixelForValue(LIMITE_MAXIMO);
-                let yMinimo = chart.scales.y.getPixelForValue(LIMITE_MINIMO);
+                var ctx = chart.ctx;
+                var area = chart.chartArea;
+                var y = chart.scales.y;
+                var largura = area.right - area.left;
+
+                var yMaximo = y.getPixelForValue(LIMITE_MAXIMO);
+                var yOkMaximo = y.getPixelForValue(FAIXA_OK_MAXIMA);
+                var yOkMinimo = y.getPixelForValue(FAIXA_OK_MINIMA);
+                var yMinimo = y.getPixelForValue(LIMITE_MINIMO);
 
                 ctx.save();
                 ctx.fillStyle = 'rgba(22, 199, 90, 0.08)';
-                ctx.fillRect(area.left, yMaximo, area.right - area.left, yMinimo - yMaximo);
+                ctx.fillRect(area.left, yOkMaximo, largura, yOkMinimo - yOkMaximo);
+                ctx.fillStyle = 'rgba(255, 193, 7, 0.10)';
+                ctx.fillRect(area.left, yMaximo, largura, yOkMaximo - yMaximo);
+                ctx.fillRect(area.left, yOkMinimo, largura, yMinimo - yOkMinimo);
                 ctx.restore();
             }
         };
@@ -561,7 +716,7 @@
         Chart.defaults.color = '#aaaabb';
         Chart.defaults.font.family = "'Montserrat', Arial, sans-serif";
 
-        let grafico = new Chart(document.getElementById('graficoSala'), {
+        var grafico = new Chart(document.getElementById('graficoSala'), {
             type: 'line',
             data: {
                 labels: [],
@@ -572,6 +727,27 @@
                     backgroundColor: '#ff9f1c',
                     borderWidth: 2.5,
                     tension: 0.3
+                },
+                // ÂNCORAS: linhas vermelhas fixas no limite mínimo (20 °C) e no máximo (26 °C)
+                {
+                    label: 'Limite máximo',
+                    data: [],
+                    borderColor: '#ff4545',
+                    backgroundColor: '#ff4545',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0
+                },
+                {
+                    label: 'Limite mínimo',
+                    data: [],
+                    borderColor: '#ff4545',
+                    backgroundColor: '#ff4545',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    tension: 0
                 }]
             },
             options: {
@@ -581,15 +757,22 @@
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        // o balão mostra só a temperatura (as linhas vermelhas são fixas)
+                        filter: function (item) {
+                            return item.datasetIndex == 0;
+                        },
                         callbacks: {
+                            title: function (itens) {
+                                return momentosGrafico[itens[0].dataIndex] || itens[0].label;
+                            },
                             label: function (item) {
-                                return ' Média: ' + formatarTemp(item.parsed.y);
+                                return ' Temperatura: ' + formatarTemp(item.parsed.y);
                             }
                         }
                     }
                 },
                 scales: {
-                    x: { grid: { color: 'rgba(255, 255, 255, 0.06)' }, ticks: { maxTicksLimit: 12, maxRotation: 0 } },
+                    x: { grid: { color: 'rgba(255, 255, 255, 0.06)' }, ticks: { maxTicksLimit: 12, maxRotation: 0, autoSkip: true } },
                     y: {
                         min: 16,
                         max: 30,
@@ -604,6 +787,8 @@
             },
             plugins: [pluginFaixaIdeal]
         });
+
+        var momentosGrafico = [];
 
         function atualizarGrafico() {
 
@@ -620,49 +805,64 @@
                 })
                 .then(function (lista) {
 
-                    let horarios = [];     // eixo X
-                    let medias = [];       // eixo Y
-                    let cores = [];        // vermelho = minuto fora da faixa
-                    let tamanhos = [];     // bolinha só aparece nos minutos fora da faixa
-                    let minutosFora = 0;
-                    let maxima = null;
-                    let minima = null;
+                    var horarios = [];     // eixo X
+                    var momentos = [];     // data e hora completas (aparece no balão)
+                    var medias = [];       // eixo Y
+                    var cores = [];        // vermelho = minuto fora da faixa
+                    var tamanhos = [];     // bolinha só aparece nos minutos fora da faixa
+                    var leiturasFora = 0;
+                    var maxima = null;
+                    var minima = null;
 
-                    for (let i = 0; i < lista.length; i++) {
-                        let linha = lista[i];
-                        let linhaMaxima = Number(linha.maxima);
-                        let linhaMinima = Number(linha.minima);
+                    for (var i = 0; i < lista.length; i++) {
+                        var linha = lista[i];
+                        var temperatura = Number(linha.temperatura);
 
-                        // minuto vem como "2026-12-02 14:05": da posição 11 em diante é o horário
-                        horarios.push(linha.minuto.substring(11));
-                        medias.push(Number(linha.media));
+                        // cada insert vira um ponto, com o horário exato (14:05:32) vindo do banco
+                        horarios.push(linha.horario);
+                        medias.push(temperatura);
+                        momentos.push(linha.momento);
 
-                        if (linhaMaxima > LIMITE_MAXIMO || linhaMinima < LIMITE_MINIMO) {
+                        if (temperatura > LIMITE_MAXIMO || temperatura < LIMITE_MINIMO) {
                             cores.push('#ff4545');
                             tamanhos.push(3);
-                            minutosFora++;
+                            leiturasFora++;
                         } else {
                             cores.push('#ff9f1c');
                             tamanhos.push(0);
                         }
 
-                        if (maxima == null || linhaMaxima > maxima) maxima = linhaMaxima;
-                        if (minima == null || linhaMinima < minima) minima = linhaMinima;
+                        if (maxima == null || temperatura > maxima) maxima = temperatura;
+                        if (minima == null || temperatura < minima) minima = temperatura;
                     }
 
                     // resumo embaixo do título
+                    // as linhas vermelhas do gráfico são os limites: mínimo de 20 °C e máximo de 26 °C
+                    var explicacaoLimites = ' · Linhas vermelhas: limite mínimo (20 °C) e máximo (26 °C)';
+
                     if (lista.length == 0) {
-                        resumoGrafico.innerHTML = 'Nenhuma medida registrada neste período';
-                    } else if (minutosFora == 0) {
-                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · Sempre dentro da faixa';
+                        resumoGrafico.innerHTML = 'Nenhuma medida registrada neste período' + explicacaoLimites;
+                    } else if (leiturasFora == 0) {
+                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · Sempre dentro da faixa' + explicacaoLimites;
                     } else {
-                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ' + formatarMinutos(minutosFora) + ' fora da faixa';
+                        resumoGrafico.innerHTML = 'Máxima ' + formatarTemp(maxima) + ' · Mínima ' + formatarTemp(minima) + ' · ' + leiturasFora + ' de ' + lista.length + ' medidas fora da faixa' + explicacaoLimites;
                     }
 
                     // troca os dados do gráfico ('none' = sem animação, para não "pular" a cada 10 s)
-                    let serie = grafico.data.datasets[0];
+                    var serie = grafico.data.datasets[0];
                     grafico.data.labels = horarios;
+                    momentosGrafico = momentos;
                     serie.data = medias;
+
+                    // âncoras: uma linha reta em 26 °C e outra em 20 °C, do primeiro ao último horário
+                    var ancoraMaxima = [];
+                    var ancoraMinima = [];
+                    for (var j = 0; j < horarios.length; j++) {
+                        ancoraMaxima.push(LIMITE_MAXIMO);
+                        ancoraMinima.push(LIMITE_MINIMO);
+                    }
+                    grafico.data.datasets[1].data = ancoraMaxima;
+                    grafico.data.datasets[2].data = ancoraMinima;
                     serie.pointBackgroundColor = cores;
                     serie.pointBorderColor = cores;
                     serie.pointRadius = tamanhos;
@@ -688,8 +888,8 @@
         }
 
         function preencherSelectSalas() {
-            let opcoes = '';
-            for (let i = 0; i < salas.length; i++) {
+            var opcoes = '';
+            for (var i = 0; i < salas.length; i++) {
                 opcoes += '<option value="' + salas[i].id + '">' + salas[i].nome + '</option>';
             }
             selectSala.innerHTML = opcoes;
@@ -697,13 +897,13 @@
 
         // Últimas 24 horas, Ontem (01/12), Há 2 dias (30/11) ... Há 7 dias
         function preencherSelectDias() {
-            let opcoes = '<option value="0">Últimas 24 horas</option>';
-            for (let dia = 1; dia <= 7; dia++) {
-                let data = new Date();
+            var opcoes = '<option value="0">Últimas 24 horas</option>';
+            for (var dia = 1; dia <= 7; dia++) {
+                var data = new Date();
                 data.setDate(data.getDate() - dia);
-                let dataTexto = String(data.getDate()).padStart(2, '0') + '/' + String(data.getMonth() + 1).padStart(2, '0');
+                var dataTexto = String(data.getDate()).padStart(2, '0') + '/' + String(data.getMonth() + 1).padStart(2, '0');
 
-                let nome = 'Há ' + dia + ' dias';
+                var nome = 'Há ' + dia + ' dias';
                 if (dia == 1) nome = 'Ontem';
 
                 opcoes += '<option value="' + dia + '">' + nome + ' (' + dataTexto + ')</option>';
@@ -734,6 +934,14 @@
         function formatarMinutos(minutos) {
             if (minutos < 60) return minutos + ' min';
             return Math.floor(minutos / 60) + 'h ' + (minutos % 60) + 'min';
+        }
+
+        // 270 -> "4h30"   |   45 -> "45 min"   (usado em "Sem sinal há 4h30")
+        function formatarHoraMinuto(minutos) {
+            if (minutos == null) return '--';
+            if (minutos < 60) return minutos + ' min';
+            var resto = minutos % 60;
+            return Math.floor(minutos / 60) + 'h' + String(resto).padStart(2, '0');
         }
 
         function horaAgora() {

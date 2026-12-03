@@ -45,7 +45,31 @@ function listar(req, res) {
     }
 }
 
+function buscarAlertasLongos(req, res) {
+    var idBioterio = Number(req.params.idBioterio);
+
+    if (isNaN(idBioterio)) {
+        res.status(400).send("O id do biotério precisa ser um número!");
+    } else {
+
+        salaModel.buscarAlertasLongos(idBioterio)
+            .then(
+                function (resultado) {
+                    // lista vazia = nenhuma sala passou de 30 minutos fora da faixa hoje
+                    res.status(200).json(resultado);
+                }
+            ).catch(
+                function (erro) {
+                    console.log(erro);
+                    console.log("\nHouve um erro ao buscar os alertas longos! Erro: ", erro.sqlMessage);
+                    res.status(500).json(erro.sqlMessage);
+                }
+            );
+    }
+}
+
 module.exports = {
     buscarFilial,
-    listar
+    listar,
+    buscarAlertasLongos
 }

@@ -417,3 +417,126 @@ JOIN salaSensor ss ON m.fk_sensor = ss.id
 WHERE ss.fk_sala = 1
 AND m.momento >= NOW() - INTERVAL 30 MINUTE -- Essa linha filtra as medidas pelo horário, e mantém só as dos últimos 30 minutos
 ORDER BY m.momento;
+
+
+-- =====================================================================
+-- 6. VIEWS DA DASHBOARD
+-- Os models (src/models) leem destas views. Elas são criadas DEPOIS das
+-- tabelas e somem se o banco for recriado (DROP DATABASE), por isso ficam
+-- aqui no final do script. Faixa ideal 20 a 26 °C; alerta acima de 30 min.
+-- Rode na ordem: algumas views dependem das que vêm antes.
+-- =====================================================================
+
+CREATE VIEW vw_usuario_filial AS
+SELECT usuario.id AS idUsuario,
+       empresa.razao_social AS empresa,
+       bioterio.id AS idBioterio,
+       bioterio.nome AS filial
+FROM usuario
+JOIN empresa ON usuario.fk_empresa = empresa.id
+JOIN bioterio ON bioterio.fk_empresa = empresa.id;
+
+CREATE VIEW vw_sensor_ultima_temperatura AS
+SELECT medida.fk_sensor,
+       medida.temperatura
+FROM medidaSensor AS medida
+WHERE medida.id = (SELECT MAX(ultima.id)
+                   FROM medidaSensor AS ultima
+                   WHERE ultima.fk_sensor = medida.fk_sensor);
+
+CREATE VIEW vw_sensor_ultimo_momento AS
+SELECT fk_sensor,
+       MAX(momento) AS momento
+FROM medidaSensor
+GROUP BY fk_sensor;
+
+CREATE VIEW vw_sensor_ultimo_momento_na_faixa AS
+SELECT fk_sensor,
+       MAX(momento) AS momento
+FROM medidaSensor
+WHERE temperatura BETWEEN 20 AND 26
+GROUP BY fk_sensor;
+
+CREATE VIEW vw_sala_status AS
+SELECT sala.fk_bioterio AS idBioterio,
+       sala.id,
+       sala.nome,
+       temperatura.temperatura,
+       DATE_FORMAT(ultimo.momento, '%H:%i') AS hora_ultima_leitura,
+       TIMESTAMPDIFF(MINUTE, ultimo.momento, NOW()) AS minutos_sem_leitura,
+       DATE_FORMAT(na_faixa.momento, '%H:%i') AS hora_ultima_na_faixa,
+       TIMESTAMPDIFF(MINUTE, na_faixa.momento, NOW()) AS minutos_fora_faixa
+FROM sala
+JOIN salaSensor ON salaSensor.fk_sala = sala.id
+JOIN vw_sensor_ultima_temperatura AS temperatura ON temperatura.fk_sensor = salaSensor.id
+JOIN vw_sensor_ultimo_momento AS ultimo ON ultimo.fk_sensor = salaSensor.id
+LEFT JOIN vw_sensor_ultimo_momento_na_faixa AS na_faixa ON na_faixa.fk_sensor = salaSensor.id;
+
+CREATE VIEW vw_leitura_fora_faixa_hoje AS
+SELECT sala.fk_bioterio AS idBioterio,
+       sala.id,
+       sala.nome,
+       fora.temperatura,
+       TIMESTAMPDIFF(SECOND,
+           COALESCE(
+               (SELECT MAX(anterior.momento) FROM medidaSensor AS anterior
+                 WHERE anterior.fk_sensor = salaSensor.id
+                 AND anterior.momento >= CURDATE()
+                 AND anterior.momento < fora.momento
+                 AND anterior.temperatura BETWEEN 20 AND 26),
+               (SELECT MIN(primeira.momento) FROM medidaSensor AS primeira
+                 WHERE primeira.fk_sensor = salaSensor.id
+                 AND primeira.momento >= CURDATE())
+           ),
+           COALESCE(
+               (SELECT MIN(depois.momento) FROM medidaSensor AS depois
+                 WHERE depois.fk_sensor = salaSensor.id
+                 AND depois.momento > fora.momento
+                 AND depois.temperatura BETWEEN 20 AND 26),
+               NOW())
+       ) AS alerta_segundos
+FROM sala
+JOIN salaSensor ON salaSensor.fk_sala = sala.id
+JOIN medidaSensor AS fora ON fora.fk_sensor = salaSensor.id
+WHERE fora.momento >= CURDATE()
+AND (fora.temperatura < 20 OR fora.temperatura > 26);
+
+CREATE VIEW vw_alerta_longo_hoje AS
+SELECT idBioterio,
+       id,
+       nome,
+       MAX(alerta_segundos) AS maior_alerta_segundos,
+       MAX(CASE WHEN temperatura > 26 THEN temperatura END) AS maior_temperatura_fora,
+       MIN(CASE WHEN temperatura < 20 THEN temperatura END) AS menor_temperatura_fora
+FROM vw_leitura_fora_faixa_hoje
+GROUP BY idBioterio, id, nome
+HAVING MAX(alerta_segundos) > 1800;
+
+CREATE VIEW vw_medida_sala AS
+SELECT salaSensor.fk_sala AS idSala,
+       medidaSensor.id AS idMedida,
+       medidaSensor.momento AS data_momento,
+       DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H:%i:%s') AS momento,
+       DATE_FORMAT(medidaSensor.momento, '%H:%i:%s') AS horario,
+       medidaSensor.temperatura
+FROM medidaSensor
+JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id;
+
+CREATE VIEW vw_sala_hora_24h AS
+SELECT salaSensor.fk_sala AS idSala,
+       DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H') AS hora,
+       MAX(medidaSensor.temperatura) AS maxima,
+       MIN(medidaSensor.temperatura) AS minima
+FROM medidaSensor
+JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
+WHERE medidaSensor.momento >= NOW() - INTERVAL 24 HOUR
+GROUP BY salaSensor.fk_sala, DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H');
+
+
+-- =====================================================================
+-- 7. PERMISSÃO (só se o node der erro "SELECT command denied")
+-- O .env usa o usuário user_insert. Se ele não tiver leitura no banco,
+-- rode como root (troque 'localhost' por '%' se o seu usuário for assim):
+-- =====================================================================
+-- GRANT SELECT ON monere_consult.* TO 'user_insert'@'localhost';
+-- FLUSH PRIVILEGES;

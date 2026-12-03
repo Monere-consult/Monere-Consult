@@ -536,6 +536,12 @@ body {
     font-weight: 600;
 }
 
+.sala-rotulo {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--cinza);
+}
+
 /* Verde = na faixa */
 .sala.normal {
     background: rgba(22, 199, 90, 0.14);
@@ -676,4 +682,155 @@ body {
     padding: 20px 0;
     font-size: 14px;
     color: var(--texto-suave);
+}
+
+
+/* ==========================================
+   AJUSTES DE 03/12: gráfico com limites e menu
+   ========================================== */
+
+/* legenda das âncoras do gráfico: linha vermelha */
+.linha-limite {
+    width: 18px;
+    height: 0;
+    border-top: 2px solid #ff4545;
+    display: inline-block;
+}
+
+/* legenda da faixa de atenção (amarelo) */
+.faixa-atencao {
+    width: 18px;
+    height: 11px;
+    border-radius: 2px;
+    background: rgba(255, 193, 7, 0.22);
+    display: inline-block;
+}
+
+/* o texto "Situação atual de todas as salas monitoradas" é longo: quebra em linhas no menu */
+.aba {
+    line-height: 1.3;
+}
+
+
+/* =====================================================================
+   AJUSTES DE 03/12 (2): barra de alertas acima de 30 min
+   ===================================================================== */
+.barra-alertas {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    margin-top: 14px;
+    background: var(--superficie);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    padding: 16px 20px 12px 24px;
+}
+
+.barra-alertas::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--verde);
+}
+
+.barra-alertas.barra-alerta::before {
+    background: var(--vermelho);
+}
+
+.barra-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+
+.barra-titulo {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--texto-suave);
+}
+
+.barra-total {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--verde);
+}
+
+.barra-alerta .barra-total {
+    color: var(--vermelho);
+}
+
+.barra-vazia {
+    padding: 6px 0;
+    font-size: 14px;
+    color: var(--verde);
+}
+
+.barra-linha {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 24px;
+    align-items: center;
+    padding: 9px 0;
+    border-top: 1px solid var(--borda);
+    font-size: 14px;
+}
+
+.barra-sala {
+    font-weight: 600;
+}
+
+.barra-tempo {
+    color: var(--texto-suave);
+}
+
+.barra-temp {
+    min-width: 150px;
+    text-align: right;
+    font-weight: 700;
+    color: var(--vermelho);
+}
+
+.painel {
+    margin-top: 14px;
+}
+
+
+/* linha da barra de alertas clicável: abre o gráfico da sala */
+button.barra-linha {
+    display: grid;
+    width: calc(100% + 20px);
+    margin: 0 -10px;
+    padding: 10px;
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--borda);
+    border-radius: 8px;
+    color: var(--texto);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+button.barra-linha:first-of-type {
+    border-top-color: transparent;
+}
+
+button.barra-linha:hover {
+    background: rgba(255, 69, 69, 0.10);
+    border-top-color: transparent;
+}
+
+button.barra-linha:hover + button.barra-linha {
+    border-top-color: transparent;
+}
+
+button.barra-linha:focus-visible {
+    outline: 2px solid var(--azul);
+    outline-offset: -2px;
 }

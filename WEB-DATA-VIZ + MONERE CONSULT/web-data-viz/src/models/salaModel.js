@@ -1,24 +1,22 @@
 var database = require("../database/config")
 
+// Este model lê das VIEWS do banco (script em sql/views.sql). Rode o script antes de subir o projeto.
+
 // Empresa e filial do usuário.
 // O usuário só tem empresa no banco, então a filial é o PRIMEIRO biotério dessa empresa.
 function buscarFilial(idUsuario) {
     var instrucaoSql = `
-        SELECT empresa.razao_social AS empresa,
-               bioterio.id AS idBioterio,
-               bioterio.nome AS filial
-        FROM usuario
-        JOIN empresa ON usuario.fk_empresa = empresa.id
-        JOIN bioterio ON bioterio.fk_empresa = empresa.id
-        WHERE usuario.id = ${idUsuario}
-        ORDER BY bioterio.id
+        SELECT empresa, idBioterio, filial
+        FROM vw_usuario_filial
+        WHERE idUsuario = ${idUsuario}
+        ORDER BY idBioterio
         LIMIT 1;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
     return database.executar(instrucaoSql);
 }
 
-// Salas da filial. Para cada sala vem:
+// Salas da filial que já enviaram pelo menos uma medida. Para cada sala vem:
 //   temperatura         -> última temperatura medida
 //   hora_ultima_leitura -> horário da última medida (ex.: 14:05)
 //   minutos_sem_leitura -> minutos desde a última medida (mais de 5 = sensor sem comunicação)
@@ -26,31 +24,31 @@ function buscarFilial(idUsuario) {
 //                          (serve para mostrar "há quanto tempo a sala está fora da faixa")
 function listar(idBioterio) {
     var instrucaoSql = `
-        SELECT sala.id,
-               sala.nome,
+        SELECT id, nome, temperatura, hora_ultima_leitura, minutos_sem_leitura,
+               hora_ultima_na_faixa, minutos_fora_faixa
+        FROM vw_sala_status
+        WHERE idBioterio = ${idBioterio}
+        ORDER BY id;
+    `;
+    console.log("Executando a instrução SQL: \n" + instrucaoSql);
+    return database.executar(instrucaoSql);
+}
 
-               (SELECT temperatura FROM medidaSensor
-                 WHERE fk_sensor = salaSensor.id
-                 ORDER BY id DESC LIMIT 1) AS temperatura,
-
-               (SELECT DATE_FORMAT(MAX(momento), '%H:%i') FROM medidaSensor
-                 WHERE fk_sensor = salaSensor.id) AS hora_ultima_leitura,
-
-               (SELECT TIMESTAMPDIFF(MINUTE, MAX(momento), NOW()) FROM medidaSensor
-                 WHERE fk_sensor = salaSensor.id) AS minutos_sem_leitura,
-
-               (SELECT DATE_FORMAT(MAX(momento), '%H:%i') FROM medidaSensor
-                 WHERE fk_sensor = salaSensor.id
-                 AND temperatura BETWEEN 20 AND 26) AS hora_ultima_na_faixa,
-
-               (SELECT TIMESTAMPDIFF(MINUTE, MAX(momento), NOW()) FROM medidaSensor
-                 WHERE fk_sensor = salaSensor.id
-                 AND temperatura BETWEEN 20 AND 26) AS minutos_fora_faixa
-
-        FROM sala
-        LEFT JOIN salaSensor ON salaSensor.fk_sala = sala.id
-        WHERE sala.fk_bioterio = ${idBioterio}
-        ORDER BY sala.id;
+// KPI "Alertas acima de 30 min" da Visão geral.
+// Durante o dia uma sala pode ter vários alertas (vezes em que saiu de 20 a 26 °C).
+// Para cada leitura fora da faixa de HOJE, calcula há quanto tempo a sala está fora
+// (desde a última leitura dentro da faixa, que é o "Alerta ativo há" da sala).
+// O MAX dá o alerta mais longo de cada sala, e o HAVING deixa só as salas acima de 30 minutos.
+// Salas que ficaram mais de 30 min FORA da faixa (20 a 26 °C) hoje, sem nenhuma leitura normal no meio.
+// Para cada leitura fora da faixa: começo = última leitura normal antes dela (ou a 1ª do dia),
+// fim = próxima leitura normal depois dela (ou AGORA, se o alerta ainda está ativo).
+// Pega o MAIOR período de cada sala e a maior / menor temperatura registrada fora da faixa.
+function buscarAlertasLongos(idBioterio) {
+    var instrucaoSql = `
+        SELECT id, nome, maior_alerta_segundos, maior_temperatura_fora, menor_temperatura_fora
+        FROM vw_alerta_longo_hoje
+        WHERE idBioterio = ${idBioterio}
+        ORDER BY maior_alerta_segundos DESC;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
     return database.executar(instrucaoSql);
@@ -58,5 +56,6 @@ function listar(idBioterio) {
 
 module.exports = {
     buscarFilial,
-    listar
+    listar,
+    buscarAlertasLongos
 };

@@ -1,25 +1,20 @@
 var database = require("../database/config")
 
-// Gráfico de linha de UMA sala: uma linha por MINUTO (média, máxima e mínima daquele minuto).
+// Gráfico de linha de UMA sala: UM PONTO PARA CADA INSERT de temperatura (sem agrupar).
 // dia = 0 -> últimas 24 horas | dia = 1 -> ontem (dia inteiro) | dia = 2 -> anteontem ... até 7
-// minuto sai no formato '2026-12-02 14:05'
+// horario sai como '14:05:32' e momento como '2026-12-02 14:05:32'
 function buscarGrafico(idSala, dia) {
-    var periodo = "medidaSensor.momento >= NOW() - INTERVAL 24 HOUR";
+    var periodo = "data_momento >= NOW() - INTERVAL 24 HOUR";
     if (dia > 0) {
-        periodo = `DATE(medidaSensor.momento) = CURDATE() - INTERVAL ${dia} DAY`;
+        periodo = `DATE(data_momento) = CURDATE() - INTERVAL ${dia} DAY`;
     }
 
     var instrucaoSql = `
-        SELECT DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H:%i') AS minuto,
-               ROUND(AVG(medidaSensor.temperatura), 1) AS media,
-               MAX(medidaSensor.temperatura) AS maxima,
-               MIN(medidaSensor.temperatura) AS minima
-        FROM medidaSensor
-        JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
-        WHERE salaSensor.fk_sala = ${idSala}
+        SELECT momento, horario, temperatura
+        FROM vw_medida_sala
+        WHERE idSala = ${idSala}
         AND ${periodo}
-        GROUP BY minuto
-        ORDER BY minuto;
+        ORDER BY data_momento, idMedida;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
     return database.executar(instrucaoSql);
@@ -29,14 +24,9 @@ function buscarGrafico(idSala, dia) {
 // Se numa hora a máxima passou de 26 °C ou a mínima ficou abaixo de 20 °C, a hora saiu da faixa.
 function buscarPorHora(idSala) {
     var instrucaoSql = `
-        SELECT DATE_FORMAT(medidaSensor.momento, '%Y-%m-%d %H') AS hora,
-               MAX(medidaSensor.temperatura) AS maxima,
-               MIN(medidaSensor.temperatura) AS minima
-        FROM medidaSensor
-        JOIN salaSensor ON medidaSensor.fk_sensor = salaSensor.id
-        WHERE salaSensor.fk_sala = ${idSala}
-        AND medidaSensor.momento >= NOW() - INTERVAL 24 HOUR
-        GROUP BY hora
+        SELECT hora, maxima, minima
+        FROM vw_sala_hora_24h
+        WHERE idSala = ${idSala}
         ORDER BY hora;
     `;
     console.log("Executando a instrução SQL: \n" + instrucaoSql);
