@@ -3,7 +3,7 @@
 --
 -- 1. Tabelas
 -- 2. Inserts (dados iniciais + salas de teste da filial Paulista)
--- 3. Medidas de teste para a dashboard (8 dias, uma a cada 10 minutos)
+-- 3. Medidas (vazia: vem do Arduino, sem dados simulados)
 -- 4. Selects usados pela dashboard nova (rotas /salas e /medidas)
 -- 5. Selects da dashboard antiga (sprint anterior)
 --
@@ -115,11 +115,12 @@ INSERT INTO sala VALUES
 (DEFAULT, 'Sala 2', 2, 'ativo', 2),
 (DEFAULT, 'Sala 3', 3, 'manutenção', 3),
 (DEFAULT, 'Sala 4', 4, 'inativo', 4),
--- salas de teste da filial Paulista (bioterio 1), usadas pela dashboard
+-- salas da filial Paulista (bioterio 1) mostradas na dashboard
 (DEFAULT, 'Sala 2', 1, 'ativo', 1),
 (DEFAULT, 'Sala 3', 1, 'ativo', 1),
 (DEFAULT, 'Sala 4', 2, 'ativo', 1),
-(DEFAULT, 'Sala 5', 2, 'ativo', 1);
+(DEFAULT, 'Sala 5', 2, 'ativo', 1),
+(DEFAULT, 'Sala 6', 3, 'ativo', 1);
 
 -- salaSensor
 INSERT INTO salaSensor VALUES
@@ -127,149 +128,21 @@ INSERT INTO salaSensor VALUES
 (DEFAULT, 'ativo', 2),
 (DEFAULT, 'manutenção', 3),
 (DEFAULT, 'inativo', 4),
--- sensores das salas de teste da filial Paulista (salas 5, 6, 7 e 8)
+-- sensores das salas da filial Paulista (salas 5, 6, 7, 8 e 9)
 (DEFAULT, 'ativo', 5),
 (DEFAULT, 'ativo', 6),
 (DEFAULT, 'ativo', 7),
-(DEFAULT, 'ativo', 8);
+(DEFAULT, 'ativo', 8),
+(DEFAULT, 'ativo', 9);
 
 
 -- =====================================================================
--- 3. MEDIDAS DE TESTE PARA A DASHBOARD (filial Paulista)
---
--- Gera 8 dias de medidas, uma a cada 10 minutos, terminando AGORA.
--- Situações criadas para testar todas as cores da dashboard:
---   Sala 1 -> na faixa agora (verde), mas ficou abaixo de 20 °C ontem das 03h às 05h
---   Sala 2 -> FORA da faixa agora: acima de 26 °C, última medida na faixa há 50 minutos (vermelho)
---   Sala 3 -> PERTO do limite: entre 25,6 e 25,9 °C nas últimas 2 horas (amarelo)
---   Sala 4 -> SEM COMUNICAÇÃO: parou de enviar medidas há 50 minutos (cinza)
---   Sala 5 -> na faixa (verde), com uma queda abaixo de 20 °C há 5 dias às 06h
---
--- ATENÇÃO: a dashboard considera "sem comunicação" o sensor que não manda medida há mais
--- de 5 minutos. Como este script não fica inserindo medidas sozinho (quem faz isso é o
--- Arduino), depois de 5 minutos TODAS as salas vão aparecer cinzas.
--- Para apresentar, rode de novo só esta parte 3 (do SET @sensor1 até o DROP TEMPORARY TABLE).
+-- 3. MEDIDAS
+-- A tabela medidaSensor começa vazia: quem grava é o main.js do Arduino
+-- (dat-acqu-ino), com um INSERT (temperatura, fk_sensor) por sensor.
+-- O main.js grava nos sensores 1, 5, 6, 7, 8 e 9 = salas 1 a 6 da filial Paulista.
+-- O dashboard só mostra a sala depois da primeira medida dela.
 -- =====================================================================
-
--- Guarda o id do sensor de cada sala da filial Paulista
-SET @sensor1 = (SELECT ss.id FROM salaSensor ss INNER JOIN sala sa ON ss.fk_sala = sa.id WHERE sa.fk_bioterio = 1 AND sa.nome = 'Sala 1' LIMIT 1);
-SET @sensor2 = (SELECT ss.id FROM salaSensor ss INNER JOIN sala sa ON ss.fk_sala = sa.id WHERE sa.fk_bioterio = 1 AND sa.nome = 'Sala 2' LIMIT 1);
-SET @sensor3 = (SELECT ss.id FROM salaSensor ss INNER JOIN sala sa ON ss.fk_sala = sa.id WHERE sa.fk_bioterio = 1 AND sa.nome = 'Sala 3' LIMIT 1);
-SET @sensor4 = (SELECT ss.id FROM salaSensor ss INNER JOIN sala sa ON ss.fk_sala = sa.id WHERE sa.fk_bioterio = 1 AND sa.nome = 'Sala 4' LIMIT 1);
-SET @sensor5 = (SELECT ss.id FROM salaSensor ss INNER JOIN sala sa ON ss.fk_sala = sa.id WHERE sa.fk_bioterio = 1 AND sa.nome = 'Sala 5' LIMIT 1);
-
--- Apaga as medidas antigas desses sensores
--- (o SQL_SAFE_UPDATES = 0 evita o bloqueio de DELETE do MySQL Workbench)
-SET SQL_SAFE_UPDATES = 0;
-DELETE FROM medidaSensor WHERE fk_sensor IN (@sensor1, @sensor2, @sensor3, @sensor4, @sensor5);
-
--- Tabela temporária com os números de 0 a 1999.
--- Cada número "n" vira um horário: AGORA menos n x 10 minutos.
--- n = 0 -> agora | n = 6 -> 1 hora atrás | n = 1152 -> 8 dias atrás
--- O ORDER BY p.n DESC nos inserts grava do mais antigo para o mais novo (assim o id cresce junto com o horário)
-DROP TEMPORARY TABLE IF EXISTS passos;
-CREATE TEMPORARY TABLE passos (n INT);
-
-INSERT INTO passos (n)
-SELECT unidade.d + 10 * dezena.d + 100 * centena.d + 1000 * milhar.d
-FROM (SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
-      UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) AS unidade
-CROSS JOIN (SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
-      UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) AS dezena
-CROSS JOIN (SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4
-      UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) AS centena
-CROSS JOIN (SELECT 0 AS d UNION ALL SELECT 1) AS milhar;
-
-
--- Sala 1: na faixa agora, mas ontem das 03h às 05h ficou abaixo de 20 °C
-INSERT INTO medidaSensor (temperatura, momento, fk_sensor)
-SELECT
-    ROUND(
-        CASE
-            WHEN DATE(NOW() - INTERVAL p.n * 10 MINUTE) = CURDATE() - INTERVAL 1 DAY
-             AND HOUR(NOW() - INTERVAL p.n * 10 MINUTE) IN (3, 4)
-            THEN 19.2 + RAND() * 0.5
-            ELSE 22.5 + SIN(2 * PI() * (HOUR(NOW() - INTERVAL p.n * 10 MINUTE) - 9) / 24) + (RAND() - 0.5) * 0.4
-        END, 2),
-    NOW() - INTERVAL p.n * 10 MINUTE,
-    @sensor1
-FROM passos p
-WHERE p.n <= 1152
-ORDER BY p.n DESC;
-
-
--- Sala 2: FORA da faixa nos últimos 40 minutos (e também há 3 dias, das 14h às 16h)
-INSERT INTO medidaSensor (temperatura, momento, fk_sensor)
-SELECT
-    ROUND(
-        CASE
-            WHEN p.n <= 4
-            THEN 27.0 + RAND() * 1.4
-            WHEN DATE(NOW() - INTERVAL p.n * 10 MINUTE) = CURDATE() - INTERVAL 3 DAY
-             AND HOUR(NOW() - INTERVAL p.n * 10 MINUTE) IN (14, 15)
-            THEN 26.5 + RAND() * 1.0
-            ELSE 23.5 + SIN(2 * PI() * (HOUR(NOW() - INTERVAL p.n * 10 MINUTE) - 9) / 24) + (RAND() - 0.5) * 0.4
-        END, 2),
-    NOW() - INTERVAL p.n * 10 MINUTE,
-    @sensor2
-FROM passos p
-WHERE p.n <= 1152
-ORDER BY p.n DESC;
-
-
--- Sala 3: PERTO do limite nas últimas 2 horas (25,6 a 25,9 °C: ainda dentro da faixa)
-INSERT INTO medidaSensor (temperatura, momento, fk_sensor)
-SELECT
-    ROUND(
-        CASE
-            WHEN p.n <= 12
-            THEN 25.6 + RAND() * 0.3
-            ELSE 24.0 + SIN(2 * PI() * (HOUR(NOW() - INTERVAL p.n * 10 MINUTE) - 9) / 24) + (RAND() - 0.5) * 0.4
-        END, 2),
-    NOW() - INTERVAL p.n * 10 MINUTE,
-    @sensor3
-FROM passos p
-WHERE p.n <= 1152
-ORDER BY p.n DESC;
-
-
--- Sala 4: SEM COMUNICAÇÃO — a última medida foi há 50 minutos (n começa em 5)
-INSERT INTO medidaSensor (temperatura, momento, fk_sensor)
-SELECT
-    ROUND(23.0 + SIN(2 * PI() * (HOUR(NOW() - INTERVAL p.n * 10 MINUTE) - 9) / 24) + (RAND() - 0.5) * 0.4, 2),
-    NOW() - INTERVAL p.n * 10 MINUTE,
-    @sensor4
-FROM passos p
-WHERE p.n BETWEEN 5 AND 1152
-ORDER BY p.n DESC;
-
-
--- Sala 5: na faixa, com uma queda abaixo de 20 °C há 5 dias, às 06h
-INSERT INTO medidaSensor (temperatura, momento, fk_sensor)
-SELECT
-    ROUND(
-        CASE
-            WHEN DATE(NOW() - INTERVAL p.n * 10 MINUTE) = CURDATE() - INTERVAL 5 DAY
-             AND HOUR(NOW() - INTERVAL p.n * 10 MINUTE) = 6
-            THEN 19.0 + RAND() * 0.6
-            ELSE 22.0 + 0.8 * SIN(2 * PI() * (HOUR(NOW() - INTERVAL p.n * 10 MINUTE) - 9) / 24) + (RAND() - 0.5) * 0.4
-        END, 2),
-    NOW() - INTERVAL p.n * 10 MINUTE,
-    @sensor5
-FROM passos p
-WHERE p.n <= 1152
-ORDER BY p.n DESC;
-
-DROP TEMPORARY TABLE IF EXISTS passos;
-
--- Conferência: quantas medidas cada sala recebeu e qual foi a última
-SELECT sa.nome, COUNT(m.id) AS medidas, MAX(m.momento) AS ultima_medida
-FROM sala sa
-INNER JOIN salaSensor ss ON ss.fk_sala = sa.id
-LEFT JOIN medidaSensor m ON m.fk_sensor = ss.id
-WHERE sa.fk_bioterio = 1
-GROUP BY sa.id, sa.nome
-ORDER BY sa.id;
 
 
 -- =====================================================================
@@ -457,6 +330,12 @@ FROM medidaSensor
 WHERE temperatura BETWEEN 20 AND 26
 GROUP BY fk_sensor;
 
+CREATE VIEW vw_sensor_primeiro_momento AS
+SELECT fk_sensor,
+       MIN(momento) AS momento
+FROM medidaSensor
+GROUP BY fk_sensor;
+
 CREATE VIEW vw_sala_status AS
 SELECT sala.fk_bioterio AS idBioterio,
        sala.id,
@@ -465,11 +344,12 @@ SELECT sala.fk_bioterio AS idBioterio,
        DATE_FORMAT(ultimo.momento, '%H:%i') AS hora_ultima_leitura,
        TIMESTAMPDIFF(MINUTE, ultimo.momento, NOW()) AS minutos_sem_leitura,
        DATE_FORMAT(na_faixa.momento, '%H:%i') AS hora_ultima_na_faixa,
-       TIMESTAMPDIFF(MINUTE, na_faixa.momento, NOW()) AS minutos_fora_faixa
+       TIMESTAMPDIFF(MINUTE, COALESCE(na_faixa.momento, primeiro.momento), NOW()) AS minutos_fora_faixa
 FROM sala
 JOIN salaSensor ON salaSensor.fk_sala = sala.id
 JOIN vw_sensor_ultima_temperatura AS temperatura ON temperatura.fk_sensor = salaSensor.id
 JOIN vw_sensor_ultimo_momento AS ultimo ON ultimo.fk_sensor = salaSensor.id
+JOIN vw_sensor_primeiro_momento AS primeiro ON primeiro.fk_sensor = salaSensor.id
 LEFT JOIN vw_sensor_ultimo_momento_na_faixa AS na_faixa ON na_faixa.fk_sensor = salaSensor.id;
 
 CREATE VIEW vw_leitura_fora_faixa_hoje AS

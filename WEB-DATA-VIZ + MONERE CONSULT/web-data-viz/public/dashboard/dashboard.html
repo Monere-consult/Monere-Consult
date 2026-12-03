@@ -544,7 +544,7 @@
         function textoDaSala(sala) {
             if (estaForaDaFaixa(sala)) {
                 if (sala.minutos == null) return 'Fora da faixa';
-                return 'Fora da faixa · ' + formatarMinutos(sala.minutos);
+                return 'Fora da faixa há ' + formatarMinutos(sala.minutos);
             }
             if (sala.status == 'offline') {
                 return 'Sem sinal há ' + formatarHoraMinuto(sala.minutos);
@@ -622,7 +622,7 @@
 
             // 3) Alerta ativo
             if (estaForaDaFaixa(sala) && sala.minutos != null) {
-                cards += criarCard('card-alerta', 'Alerta ativo há', formatarMinutos(sala.minutos), 'status-atencao', 'última vez na faixa às ' + sala.desde);
+                cards += criarCard('card-alerta', 'Alerta ativo há', formatarMinutos(sala.minutos), 'status-atencao', sala.desde == null ? 'sem leitura na faixa desde a primeira medida' : 'última vez na faixa às ' + sala.desde);
             } else if (estaForaDaFaixa(sala)) {
                 cards += criarCard('card-alerta', 'Alerta ativo', 'Sim', 'status-atencao', 'Não esteve na faixa nas medidas registradas');
             } else if (sala.status == 'offline') {
