@@ -90,7 +90,7 @@
             <!-- KPIs gerais (montados pela função desenharKpisGerais) -->
             <div class="cards" id="cardsGerais"></div>
 
-            <!-- KPI em barra: salas com mais de 30 min fora da faixa hoje (desenharKpiAlertasLongos) -->
+            <!-- KPI em barra (logo abaixo dos cards): salas com 30 min ou mais fora da faixa hoje (desenharKpiAlertasLongos) -->
             <div class="barra-alertas barra-ok" id="barraAlertasLongos"></div>
 
             <!-- Quadro de salas (montado pela função desenharSalas) -->
@@ -417,7 +417,7 @@
 
             for (var j = 0; j < salas.length; j++) {
                 var sala = salas[j];
-                if (!estaForaDaFaixa(sala) || sala.minutos == null || Number(sala.minutos) <= MINUTOS_ALERTA_LONGO) {
+                if (!estaForaDaFaixa(sala) || sala.minutos == null || Number(sala.minutos) < MINUTOS_ALERTA_LONGO) {
                     continue;
                 }
 

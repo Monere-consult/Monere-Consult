@@ -719,7 +719,6 @@ body {
     position: relative;
     overflow: hidden;
     width: 100%;
-    margin-top: 14px;
     background: var(--superficie);
     border: 1px solid var(--borda);
     border-radius: 8px;
