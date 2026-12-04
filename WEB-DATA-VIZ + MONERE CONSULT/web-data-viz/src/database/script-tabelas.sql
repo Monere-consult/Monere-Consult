@@ -32,13 +32,9 @@ email VARCHAR(100) NOT NULL UNIQUE,
 senha VARCHAR(45) NOT NULL,
 tipo_usuario VARCHAR(20) CONSTRAINT chTipo_usuario CHECK (tipo_usuario IN ('admin', 'funcionario', 'gerente')),
 fk_empresa INT,
-fk_gerente INT,
 CONSTRAINT fk_empresa
 FOREIGN KEY (fk_empresa)
-REFERENCES empresa(id),
-CONSTRAINT fk_gerente
-FOREIGN KEY (fk_gerente)
-REFERENCES usuario(id)
+REFERENCES empresa(id)
 );
 
 
@@ -69,16 +65,16 @@ REFERENCES bioterio(id)
 CREATE TABLE salaSensor(
 id INT PRIMARY KEY AUTO_INCREMENT,
 status_ VARCHAR(20) NOT NULL CONSTRAINT chEstadoSensor CHECK (status_ IN ('ativo', 'inativo', 'manutenção')),
-fk_sala INT NOT NULL,
+fk_sala INT NOT NULL UNIQUE,
 FOREIGN KEY (fk_sala) 
 REFERENCES sala(id)
 );
 
 CREATE TABLE medidaSensor (
 id INT PRIMARY KEY AUTO_INCREMENT,
-temperatura DECIMAL(10,2),
-momento DATETIME DEFAULT CURRENT_TIMESTAMP,
-fk_sensor INT,
+temperatura DECIMAL(10,2) NOT NULL,
+momento DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+fk_sensor INT NOT NULL,
 CONSTRAINT fk_sensor
 FOREIGN KEY (fk_sensor)
 REFERENCES salaSensor(id)
@@ -97,10 +93,10 @@ INSERT INTO empresa VALUES
 
 -- usuario
 INSERT INTO usuario VALUES
-(DEFAULT, 'Brandão', 'brandao.corporativo@gmail.com', '@Rotina123', 'gerente', 1, NULL),
-(DEFAULT, 'Júlia', 'julia.corporativo@gmail.com', '@RotasControlesModulo123', 'gerente', 1, NULL),
-(DEFAULT, 'Marcos Antônio', 'marcos.corporativo@gmail.com', '@Escopo123', 'funcionario', 2, 1),
-(DEFAULT, 'Levi Greb', 'levi.administrador@gmail.com', '@Katana0', 'admin', NULL, NULL);
+(DEFAULT, 'Brandão', 'brandao.corporativo@gmail.com', '@Rotina123', 'gerente', 1),
+(DEFAULT, 'Júlia', 'julia.corporativo@gmail.com', '@RotasControlesModulo123', 'gerente', 1),
+(DEFAULT, 'Marcos Antônio', 'marcos.corporativo@gmail.com', '@Escopo123', 'funcionario', 2),
+(DEFAULT, 'Levi Greb', 'levi.administrador@gmail.com', '@Katana0', 'admin', NULL);
 
 -- bioterio 
 INSERT INTO bioterio (nome, cep, logradouro, numero, complemento, fk_empresa) VALUES
